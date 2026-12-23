@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MENU } from "../data";
 import { money } from "../cart";
 import { fuzzyFilter } from "../fuzzy";
@@ -49,11 +49,29 @@ function Highlight({ text, indices }: { text: string; indices: number[] }) {
 // Figma "Searching" — frame 2110:28 (arrow-left 14,76 · glass bar 59,70 353x45 · search icon 71,82)
 export default function Search({ onBack, onOpenProduct }: Props) {
   const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Pop the keyboard / focus the field the moment the screen-in animation (0.26s)
+  // finishes; the timer is the fallback when animations are disabled.
+  const focusInput = useCallback(() => {
+    const el = inputRef.current;
+    if (el && document.activeElement !== el) el.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(focusInput, 280);
+    return () => window.clearTimeout(t);
+  }, [focusInput]);
 
   const results = useMemo(() => fuzzyFilter(query, MENU, (item) => item.name), [query]);
 
   return (
-    <section className="screen search-screen">
+    <section
+      className="screen search-screen"
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) focusInput();
+      }}
+    >
       <button type="button" className="bare-icon search-back" onClick={onBack} aria-label="Back">
         <img src="/figma/arrow-left.svg" alt="" />
       </button>
@@ -61,6 +79,7 @@ export default function Search({ onBack, onOpenProduct }: Props) {
       <div className="glass search-bar">
         <img className="search-bar-icon" src="/figma/search-icon.svg" alt="" />
         <input
+          ref={inputRef}
           className="search-input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
