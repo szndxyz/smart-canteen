@@ -34,10 +34,18 @@ product; the cart updates silently) → Back to Home → cart FAB → Payment (i
 list) → Submit Order → Popup → Go Back (cart cleared). Profile pill → profile →
 hold "Log out" 1.6 s (`HoldToConfirmButton`) → Login.
 
-Layout: `App.tsx` measures the viewport and scales the 430px design column so it fills
-the whole page (`--u`); the column height never drops below the 932px frame, top
-elements keep their Figma offsets and bottom elements (CTAs, totals, cart FAB) are
-`bottom`-anchored, so nothing clips at any phone size. Backgrounds are full-bleed.
+Layout: `App.tsx` measures the safe-area content box and uniformly scales the whole
+430×932 Figma frame to contain-fit it (`u = min(w/430, h/932)`), centered both axes.
+Nothing stretches or clips at any viewport — extra space becomes even margins filled by
+the page background. The stage respects `env(safe-area-inset-*)`, so the phone's status
+bar / notch strip takes the page color (`#ffffff` in light, `#0f130f` in dark — also set
+in `<meta name="theme-color">`) instead of green.
+
+Theme: the sun / moon pill in the top-right of every screen (`ThemeToggle`, global in
+`App.tsx`) switches light ↔ dark. State lives in `localStorage["sc2_theme"]` and is
+applied to `<html data-theme>` before first paint; all surfaces/ink read CSS variables
+defined in `styles.css`. The Home search circle is shifted left (302px vs 368px in the
+frame) to make room for the toggle.
 
 ## Files
 

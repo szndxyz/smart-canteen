@@ -35,6 +35,7 @@ export default function Home({
       >
         <img src="/figma/start-group.svg" alt="" />
       </button>
+      {/* the light/dark toggle is rendered globally by App, top-right */}
 
       {MENU.map((item, i) => {
         const col = i % 2;
