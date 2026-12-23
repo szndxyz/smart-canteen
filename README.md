@@ -29,9 +29,10 @@ python serve.py        # serves dist/ on 0.0.0.0:8080
 | Pop up message | 1:547 | `src/screens/Popup.tsx` (overlay on Payment) |
 | User profile | 1:558 | `src/screens/Profile.tsx` |
 
-Flow: Login → Start page → tile/Search → Product → Add to cart → Payment → Submit Order →
-Popup → Go Back (cart cleared). Profile pill → profile → hold "Log out" 1.6 s
-(`HoldToConfirmButton`) → Login.
+Flow: Login → Start page → tile/Search → Product → Add to cart (stays on the
+product; the cart updates silently) → Back to Home → cart FAB → Payment (itemized cart
+list) → Submit Order → Popup → Go Back (cart cleared). Profile pill → profile →
+hold "Log out" 1.6 s (`HoldToConfirmButton`) → Login.
 
 Layout: `App.tsx` measures the viewport and scales the 430px design column so it fills
 the whole page (`--u`); the column height never drops below the 932px frame, top
