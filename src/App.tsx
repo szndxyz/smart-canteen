@@ -8,7 +8,7 @@ import Popup from "./screens/Popup";
 import Profile from "./screens/Profile";
 import ThemeToggle, { type Theme } from "./components/ThemeToggle";
 import { cartCount, cartTotal, lineKey, type CartLine } from "./cart";
-import { STUDENT_NAME } from "./data";
+import { STUDENT_NAME, getMenuItem } from "./data";
 
 type Screen = "login" | "home" | "search" | "product" | "payment" | "popup" | "profile";
 
@@ -115,6 +115,25 @@ export default function App() {
   const [draftQty, setDraftQty] = useState(2);
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
 
+  // Snackbar shown after "Add to cart": re-keyed on every add so the animation
+  // replays, auto-dismissed after 2.2 s.
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const showToast = useCallback((text: string) => {
+    setToast({ id: Date.now(), text });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, 2200);
+  }, []);
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
   useEffect(() => {
     try {
       localStorage.setItem(KEY_CART, JSON.stringify(cart));
@@ -154,7 +173,8 @@ export default function App() {
       return [...prev, { key, itemId: productId, qty: draftQty, addons: draftAddons }];
     });
     // Stay on the product screen: the cart is one tap away on Home (FAB).
-  }, [productId, draftAddons, draftQty]);
+    showToast(`${getMenuItem(productId).name} added to cart`);
+  }, [productId, draftAddons, draftQty, showToast]);
 
   const removeLine = useCallback((key: string) => {
     setCart((prev) => prev.filter((l) => l.key !== key));
@@ -245,6 +265,24 @@ export default function App() {
 
         {screen === "profile" && (
           <Profile name={STUDENT_NAME} onBack={() => setScreen("home")} onLogout={logout} />
+        )}
+
+        {toast && (
+          <div className="toast" key={toast.id} role="status" aria-live="polite">
+            <span className="toast-check" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="12" height="12">
+                <path
+                  d="M5 12.5l4.2 4.2L19 7"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <span className="toast-text">{toast.text}</span>
+          </div>
         )}
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
