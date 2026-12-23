@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f2937" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Smart Canteen — Order Fresh, Skip the Queue</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ============ HEADER ============ -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button class="brand" id="brandBtn" title="Go to menu">
+          <span class="brand-mark">🍽️</span>
+          <span class="brand-text">
+            <strong>Smart Canteen</strong>
+            <small id="canteenStatus">Open · Freshly made</small>
+          </span>
+        </button>
+
+        <div class="search-wrap" role="search">
+          <span class="search-icon">🔍</span>
+          <input id="searchInput" type="search" placeholder="Search dosa, coffee, biryani…" autocomplete="off" aria-label="Search menu" />
+        </div>
+
+        <nav class="topnav" aria-label="Primary">
+          <button class="nav-btn active" data-view="menu">Menu</button>
+          <button class="nav-btn" data-view="orders">Orders <span class="pill" id="ordersBadge" hidden>0</span></button>
+          <button class="nav-btn" data-view="staff">Staff</button>
+        </nav>
+
+        <button class="cart-btn" id="openCartBtn" aria-label="Open cart">
+          <span>🛒</span>
+          <span class="cart-label">Cart</span>
+          <span class="cart-count" id="cartCount">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+      <!-- MENU VIEW -->
+      <section class="view active" id="view-menu">
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">Order ahead · Pay at counter</p>
+            <h1>Skip the queue.<br /><span>Eat hot, eat fresh.</span></h1>
+            <p class="hero-sub">Pick your food, choose a pickup slot, and collect with a token number. Open 8:00 AM – 9:00 PM.</p>
+            <div class="hero-actions">
+              <button class="btn btn-primary" id="heroMenuBtn">Browse today's menu</button>
+              <button class="btn btn-ghost" id="heroOrdersBtn">Track my orders</button>
+            </div>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="plate">
+              <span class="plate-food">🍛</span>
+            </div>
+            <span class="float-chip chip-1">☕ Filter coffee</span>
+            <span class="float-chip chip-2">🥞 Dosa · hot</span>
+            <span class="float-chip chip-3">⚡ Ready in ~10 min</span>
+          </div>
+        </section>
+
+        <section class="categories" id="categoryTabs" aria-label="Menu categories"></section>
+        <div class="section-head">
+          <h2 id="menuTitle">Today's Menu</h2>
+          <span class="muted" id="menuCount"></span>
+        </div>
+        <div class="menu-grid" id="menuGrid"></div>
+        <div class="empty" id="menuEmpty" hidden>
+          <span>🍽️</span>
+          <p>No items match your search.</p>
+          <button class="btn btn-ghost" id="clearSearchBtn">Clear search</button>
+        </div>
+      </section>
+
+      <!-- ORDERS VIEW -->
+      <section class="view" id="view-orders">
+        <div class="section-head">
+          <h2>My Orders</h2>
+          <button class="btn btn-ghost small" id="clearOrdersBtn">Clear history</button>
+        </div>
+        <div id="ordersList" class="orders-list"></div>
+        <div class="empty" id="ordersEmpty">
+          <span>🧾</span>
+          <p>You haven't placed an order yet.</p>
+          <button class="btn btn-primary" id="ordersGoMenuBtn">Order something</button>
+        </div>
+      </section>
+
+      <!-- STAFF VIEW -->
+      <section class="view" id="view-staff">
+        <div class="section-head">
+          <h2>Staff Dashboard</h2>
+          <span class="muted" id="staffUpdated"></span>
+        </div>
+        <div class="staff-stats" id="staffStats"></div>
+        <div class="staff-orders" id="staffOrders"></div>
+        <div class="empty" id="staffEmpty">
+          <span>👨‍🍳</span>
+          <p>No live orders. New orders appear here the moment a customer places one.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============ FOOTER ============ -->
+    <footer class="footer">
+      <div>
+        <strong>Smart Canteen</strong>
+        <span> · Counter pickup · 8:00 AM – 9:00 PM</span>
+      </div>
+      <div class="footer-links">
+        <span id="netHint">Open on your phone using this device's network address.</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ============ CART DRAWER ============ -->
+  <div class="overlay" id="cartOverlay" hidden></div>
+  <aside class="drawer" id="cartDrawer" aria-label="Cart" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>Your Cart</h2>
+      <button class="icon-btn" id="closeCartBtn" aria-label="Close cart">✕</button>
+    </div>
+
+    <div class="drawer-body" id="cartBody">
+      <div class="empty" id="cartEmpty">
+        <span>🛒</span>
+        <p>Your cart is empty.</p>
+        <button class="btn btn-primary" id="cartBrowseBtn">Browse menu</button>
+      </div>
+      <div id="cartItems" class="cart-items"></div>
+    </div>
+
+    <div class="drawer-foot" id="cartFoot" hidden>
+      <div class="bill">
+        <div class="bill-row"><span>Subtotal</span><span id="billSubtotal">₹0.00</span></div>
+        <div class="bill-row"><span>GST (5%)</span><span id="billTax">₹0.00</span></div>
+        <div class="bill-row total"><span>Total</span><span id="billTotal">₹0.00</span></div>
+      </div>
+      <button class="btn btn-primary block" id="checkoutBtn">Proceed to checkout</button>
+    </div>
+  </aside>
+
+  <!-- ============ CHECKOUT MODAL ============ -->
+  <div class="overlay" id="checkoutOverlay" hidden></div>
+  <div class="modal" id="checkoutModal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle" hidden>
+    <div class="modal-head">
+      <h2 id="checkoutTitle">Checkout</h2>
+      <button class="icon-btn" id="closeCheckoutBtn" aria-label="Close checkout">✕</button>
+    </div>
+    <form id="checkoutForm" class="modal-body" novalidate>
+      <div class="form-row two">
+        <label>
+          <span>Your name *</span>
+          <input name="name" type="text" placeholder="e.g. Aarav" required maxlength="40" autocomplete="name" />
+        </label>
+        <label>
+          <span>Phone *</span>
+          <input name="phone" type="tel" placeholder="10-digit mobile" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel" />
+        </label>
+      </div>
+
+      <fieldset class="segmented">
+        <legend>Order type</legend>
+        <label><input type="radio" name="orderType" value="dine-in" checked /><span>🍽️ Dine-in</span></label>
+        <label><input type="radio" name="orderType" value="pickup" /><span>🥡 Pickup</span></label>
+      </fieldset>
+
+      <div class="form-row two">
+        <label id="tableRow">
+          <span>Table number *</span>
+          <input name="table" type="text" placeholder="e.g. 12" maxlength="6" />
+        </label>
+        <label>
+          <span>Pickup slot</span>
+          <select name="pickupSlot">
+            <option>ASAP (~10 min)</option>
+            <option>In 15 minutes</option>
+            <option>In 30 minutes</option>
+            <option>In 1 hour</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset class="segmented">
+        <legend>Payment</legend>
+        <label><input type="radio" name="payment" value="counter" checked /><span>💵 Cash at counter</span></label>
+        <label><input type="radio" name="payment" value="upi" /><span>📱 UPI at counter</span></label>
+      </fieldset>
+
+      <label class="full">
+        <span>Notes for the kitchen (optional)</span>
+        <textarea name="notes" rows="2" maxlength="160" placeholder="Less spicy, no onion, extra chutney…"></textarea>
+      </label>
+
+      <div class="checkout-summary" id="checkoutSummary"></div>
+
+      <button type="submit" class="btn btn-primary block" id="placeOrderBtn">Place order</button>
+      <p class="fineprint">You'll get a token number. Show it at the counter to collect your food.</p>
+    </form>
+  </div>
+
+  <!-- ============ ORDER SUCCESS MODAL ============ -->
+  <div class="overlay" id="successOverlay" hidden></div>
+  <div class="modal success-modal" id="successModal" role="dialog" aria-modal="true" hidden>
+    <div class="success-body">
+      <div class="success-check">✓</div>
+      <h2>Order placed!</h2>
+      <p class="token-label">Your token number</p>
+      <div class="token" id="successToken">—</div>
+      <p class="success-meta" id="successMeta"></p>
+      <div class="success-actions">
+        <button class="btn btn-primary" id="successTrackBtn">Track order</button>
+        <button class="btn btn-ghost" id="successNewBtn">Order more</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

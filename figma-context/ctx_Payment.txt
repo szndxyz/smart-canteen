@@ -1,0 +1,47 @@
+const assetPathPrefix = "https://www.figma.com/api/mcp/asset/2506544b-be61-461f-a0ba-c6e310577fce";
+const imgArrowLeft = `${assetPathPrefix}/36129f12248da3f3.svg`;
+const imgEllipse17 = `${assetPathPrefix}/b0c4fd7299e53d9b.svg`;
+const imgLine15 = `${assetPathPrefix}/57eaa3c67474b2fe.svg`;
+
+export default function Payment() {
+  return (
+    <div className="bg-white overflow-clip relative rounded-[35px] size-full" data-node-id="1:499" data-name="Payment">
+      <div className="absolute left-[18px] size-[32px] top-[18px]" data-node-id="1:501" data-name="arrow-left">
+        <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgArrowLeft} />
+      </div>
+      <p className="[word-break:break-word] absolute font-['Roboto:Regular'] font-normal leading-[normal] left-[19px] text-[#808080] text-[16px] top-[835px] whitespace-nowrap" data-node-id="1:542" style={{ fontVariationSettings: '"wdth" 100' }}>
+        Total price
+      </p>
+      <p className="[word-break:break-word] absolute font-['Roboto:SemiBold'] font-semibold leading-[0] left-[19px] text-[32px] text-black top-[858px] whitespace-nowrap" data-node-id="1:543" style={{ fontVariationSettings: '"wdth" 100' }}>
+        <span className="leading-[normal] text-[#34c659]">$</span>
+        <span className="leading-[normal]">18.19</span>
+      </p>
+      <div className="absolute contents left-[40px] top-[100px]" data-node-id="2105:101" data-name="Shop">
+        <div className="absolute bg-[#34c659] h-[57px] left-[59px] rounded-[75px] top-[275px] w-[315px]" data-node-id="2102:96" />
+        <p className="[word-break:break-word] absolute font-['Inter:Regular'] font-normal h-[17px] leading-[normal] left-[158px] not-italic text-[20px] text-black top-[295px] w-[116px]" data-node-id="2105:97">
+          Store Name
+        </p>
+        <div className="absolute left-[140px] size-[150px] top-[100px]" data-node-id="2105:99">
+          <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgEllipse17} />
+        </div>
+        <div className="absolute flex h-px items-center justify-center left-[40px] top-[359px] w-[351px]" data-node-id="2105:100">
+          <div className="flex-none rotate-[-0.16deg]">
+            <div className="h-0 relative w-[351.001px]">
+              <div className="absolute inset-[-1px_0_0_0]">
+                <img alt="" className="block max-w-none size-full" src={imgLine15} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <CodeConnectSnippet data-node-id="2114:44" data-name="BG">
+        {/* iOS and iPadOS 27 component */}
+        <LiquidGlassRegularSmall variantMode="Light" mode="Light" variantActive="True" active="True" variantProminent="True" prominent="True" />
+      </CodeConnectSnippet>
+      <p className="[word-break:break-word] absolute font-['Roboto:SemiBold'] font-semibold leading-[normal] left-[252px] text-[18px] text-white top-[850px] whitespace-nowrap" data-node-id="1:546" style={{ fontVariationSettings: '"wdth" 100' }}>
+        Submit Order
+      </p>
+    </div>
+  );
+}
+
