@@ -58,6 +58,7 @@ past the frame so the page background reaches the screen edge. Scroll areas use
 
 - `src/data.ts` — menu + add-on geometry (shadow/image offsets folded from the Figma CSS insets)
 - `src/cart.ts` — line/total math (`$8.245` item prints `$8.24`, portion 2 prints `$16.49` like the file)
+- `src/fuzzy.ts` — fuzzy search: substring or ordered-subsequence matching per query token, ranked by start/boundary/consecutive-run score, returns matched indices for highlight
 - `src/styles.css` — every frame coordinate, fonts (Roboto / Inter / Poppins / Noto Sans Thai local in `public/fonts`)
 - `public/figma/` — the 45 assets downloaded from the Figma file
 - `figma-context/` — raw MCP design contexts + page metadata the build was derived from

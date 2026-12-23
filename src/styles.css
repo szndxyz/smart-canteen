@@ -567,6 +567,11 @@ input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.search-hit {
+  background: none;
+  color: var(--green);
+  font-weight: 700;
+}
 .search-row-price {
   font: 600 13px/1.2 "Roboto", sans-serif;
   color: var(--green);
