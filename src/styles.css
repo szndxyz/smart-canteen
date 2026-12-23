@@ -66,6 +66,7 @@
 }
 html[data-theme="dark"] {
   color-scheme: dark;
+  background-color: var(--bg);
   --ink: #eef2ec;
   --ink-40: rgba(238, 242, 236, 0.4);
   --bg: #0f130f;
@@ -100,7 +101,7 @@ html,
 body {
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--bg);
+  background-color: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   touch-action: manipulation;
@@ -110,7 +111,7 @@ img {
   -webkit-user-drag: none;
 }
 #root {
-  background: var(--bg);
+  background-color: var(--bg);
 }
 body {
   font-family: "Roboto", system-ui, sans-serif;
