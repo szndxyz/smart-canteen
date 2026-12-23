@@ -47,6 +47,13 @@ applied to `<html data-theme>` before first paint; all surfaces/ink read CSS var
 defined in `styles.css`. The Home search circle is shifted left (302px vs 368px in the
 frame) to make room for the toggle.
 
+Mobile: `public/manifest.webmanifest` (standalone, portrait) + apple meta tags let the
+app be added to the home screen. Profile sheet keeps its 35px top corners and is square
+at the bottom; on width-bound phones (`max-aspect-ratio: 430/932`) its bottom bleeds
+past the frame so the page background reaches the screen edge. Scroll areas use
+`-webkit-overflow-scrolling: touch` + `overscroll-behavior: contain`, buttons use
+`touch-action: manipulation`.
+
 ## Files
 
 - `src/data.ts` — menu + add-on geometry (shadow/image offsets folded from the Figma CSS insets)

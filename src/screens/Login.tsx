@@ -30,7 +30,9 @@ export default function Login({ onLogin }: Props) {
             value={id}
             onChange={(e) => setId(e.target.value.replace(/[^0-9A-Za-z]/g, "").slice(0, 12))}
             inputMode="numeric"
+            enterKeyHint="go"
             autoComplete="off"
+            autoCapitalize="off"
             spellCheck={false}
             placeholder="รหัสนักเรียน"
             aria-label="Student ID"
