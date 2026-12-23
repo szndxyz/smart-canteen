@@ -103,6 +103,11 @@ body {
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+img {
+  -webkit-user-drag: none;
 }
 #root {
   background: var(--bg);
@@ -361,6 +366,7 @@ input {
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 10px;
   z-index: 2;
 }
@@ -502,7 +508,8 @@ input {
   border: 0;
   outline: 0;
   background: transparent;
-  font: 400 16px/1 "Roboto", sans-serif;
+  /* >= 16px so iOS Safari never auto-zooms the page on focus. */
+  font: 400 18px/1 "Roboto", sans-serif;
   color: var(--ink);
 }
 .search-input::placeholder {
@@ -971,6 +978,7 @@ input {
   gap: 6px;
 }
 .pay-step-btn {
+  position: relative;
   width: 24px;
   height: 24px;
   border: 0;
@@ -997,6 +1005,7 @@ input {
   color: var(--ink);
 }
 .pay-row-remove {
+  position: relative;
   flex: none;
   width: 28px;
   height: 28px;
@@ -1279,6 +1288,31 @@ input {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
+}
+
+/* Mobile: invisible hit-area padding so small controls meet a ~40px touch target
+   without changing the Figma visuals. */
+.back-32::after,
+.search-back::after,
+.profile-back::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.pay-step-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.pay-row-remove::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.theme-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
 }
 
 /* ---------- light / dark toggle — top-right on every screen ---------- */

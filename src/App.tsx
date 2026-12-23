@@ -112,7 +112,7 @@ export default function App() {
 
   const [cart, setCart] = useState<CartLine[]>(() => readStore<CartLine[]>(KEY_CART, []));
   const [productId, setProductId] = useState("burger");
-  const [draftQty, setDraftQty] = useState(2);
+  const [draftQty, setDraftQty] = useState(1);
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
 
   // Snackbar shown after "Add to cart": re-keyed on every add so the animation
@@ -154,7 +154,7 @@ export default function App() {
 
   const openProduct = useCallback((id: string) => {
     setProductId(id);
-    setDraftQty(2);
+    setDraftQty(1);
     setDraftAddons([]);
     setScreen("product");
   }, []);
