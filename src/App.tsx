@@ -125,6 +125,18 @@ export default function App() {
     // Stay on the product screen: the cart is one tap away on Home (FAB).
   }, [productId, draftAddons, draftQty]);
 
+  const removeLine = useCallback((key: string) => {
+    setCart((prev) => prev.filter((l) => l.key !== key));
+  }, []);
+
+  const setLineQty = useCallback((key: string, qty: number) => {
+    setCart((prev) =>
+      qty <= 0
+        ? prev.filter((l) => l.key !== key)
+        : prev.map((l) => (l.key === key ? { ...l, qty: Math.min(99, qty) } : l)),
+    );
+  }, []);
+
   const submitOrder = useCallback(() => {
     setScreen("popup");
   }, []);
@@ -192,6 +204,8 @@ export default function App() {
             total={total}
             count={count}
             onBack={() => setScreen("home")}
+            onRemove={removeLine}
+            onQty={setLineQty}
             onSubmit={submitOrder}
           />
         )}

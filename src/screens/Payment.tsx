@@ -6,13 +6,15 @@ type Props = {
   total: number;
   count: number;
   onBack: () => void;
+  onRemove: (key: string) => void;
+  onQty: (key: string, qty: number) => void;
   onSubmit: () => void;
 };
 
 // Figma "Payment" — frame 1:499. Between the divider (y 359) and the total block
-// the screen now lists what is actually in the cart: one row per line with the
-// item photo, name, chosen add-ons, portion count and line total.
-export default function Payment({ cart, total, count, onBack, onSubmit }: Props) {
+// the screen lists what is actually in the cart: one row per line with the item
+// photo, name, chosen add-ons, a quantity stepper, line total, and a remove button.
+export default function Payment({ cart, total, count, onBack, onRemove, onQty, onSubmit }: Props) {
   const empty = count <= 0;
   return (
     <section className="screen payment-screen">
@@ -61,8 +63,43 @@ export default function Payment({ cart, total, count, onBack, onSubmit }: Props)
                 </span>
                 <span className="pay-row-side">
                   <span className="pay-row-price">${money(lineTotal(line))}</span>
-                  <span className="pay-row-qty">×{line.qty}</span>
+                  <span className="pay-row-step">
+                    <button
+                      type="button"
+                      className="pay-step-btn"
+                      onClick={() => onQty(line.key, line.qty - 1)}
+                      aria-label={`Decrease ${item.name} quantity`}
+                    >
+                      −
+                    </button>
+                    <span className="pay-step-qty" aria-label={`Quantity ${line.qty}`}>
+                      {line.qty}
+                    </span>
+                    <button
+                      type="button"
+                      className="pay-step-btn"
+                      onClick={() => onQty(line.key, line.qty + 1)}
+                      aria-label={`Increase ${item.name} quantity`}
+                    >
+                      +
+                    </button>
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  className="pay-row-remove"
+                  onClick={() => onRemove(line.key)}
+                  aria-label={`Remove ${item.name} from cart`}
+                >
+                  <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                    <path
+                      d="M6 6l12 12M18 6L6 18"
+                      stroke="currentColor"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
               </div>
             );
           })

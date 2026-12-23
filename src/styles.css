@@ -842,8 +842,8 @@ input {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px 10px 10px;
+  gap: 10px;
+  padding: 10px 12px 10px 10px;
   border-radius: 20px;
   background: #f6f8f4;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.03);
@@ -875,9 +875,10 @@ input {
 .pay-row-name {
   font: 600 15px/1.25 "Roboto", sans-serif;
   color: var(--ink);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .pay-row-addons {
   font: 400 12px/1.25 "Roboto", sans-serif;
@@ -891,16 +892,66 @@ input {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 2px;
+  gap: 4px;
 }
 .pay-row-price {
   font: 600 16px/1.2 "Roboto", sans-serif;
   color: var(--green);
   white-space: nowrap;
 }
-.pay-row-qty {
-  font: 500 12px/1.2 "Roboto", sans-serif;
-  color: #808080;
+.pay-row-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pay-step-btn {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 700 15px/1 "Roboto", sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 2px 5px rgba(0, 0, 0, 0.08);
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+.pay-step-btn:active {
+  transform: scale(0.9);
+  background: #eef6ee;
+}
+.pay-step-qty {
+  min-width: 16px;
+  text-align: center;
+  font: 500 13px/1 "Roboto", sans-serif;
+  color: var(--ink);
+}
+.pay-row-remove {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: #fff;
+  color: var(--red);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(239, 42, 57, 0.22), 0 2px 6px rgba(0, 0, 0, 0.06);
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+.pay-row-remove svg {
+  display: block;
+}
+.pay-row-remove:active {
+  transform: scale(0.88);
+  background: #fff0f1;
 }
 .pay-empty {
   margin: auto;
