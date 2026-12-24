@@ -225,7 +225,7 @@ def main() -> int:
         # 5. Staff portal: employee queue
         # ------------------------------------------------------------------
         print("5. Staff portal (employee)")
-        page.locator(".login-staff-link").click()
+        page.evaluate("window.location.hash = '#staff'")
         expect(page.locator(".staff-login-card")).to_be_visible()
         page.evaluate("document.fonts.ready")
         shot(page, "08-staff-login.png")
@@ -323,7 +323,7 @@ def main() -> int:
         # 8. Admin restores availability
         # ------------------------------------------------------------------
         print("8. Admin restores menu item")
-        page.locator(".login-staff-link").click()
+        page.evaluate("window.location.hash = '#staff'")
         login_staff(page, "admin", "admin", "admin123")
         row = page.locator(".staff-menu-row", has_text=first_item_name).first
         expect(row).to_have_class(re.compile(r"is-off"))

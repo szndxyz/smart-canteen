@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api";
+import { GlassScope } from "../components/glass/liquid-glass";
+import { GlassButton } from "../components/glass/glass-button";
 
 type Props = {
   notice?: string;
   onLogin: (username: string, password: string) => Promise<void>;
   onRegister: (username: string, password: string) => Promise<void>;
-  onOpenStaff: () => void;
 };
 
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
@@ -14,7 +15,7 @@ const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
 // Normal customers have ONLY a username + password: the username is checked
 // against mukschool.com/ckstudent/fileupload/<username>.<ext> before the
 // account is touched, so a username without a school picture is rejected.
-export default function Login({ notice, onLogin, onRegister, onOpenStaff }: Props) {
+export default function Login({ notice, onLogin, onRegister }: Props) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -76,6 +77,7 @@ export default function Login({ notice, onLogin, onRegister, onOpenStaff }: Prop
 
   return (
     <section className="screen gradient-screen login-screen">
+      <GlassScope>
       <form
         className={"login-card" + (shake ? " shake" : "")}
         onSubmit={submit}
@@ -127,17 +129,14 @@ export default function Login({ notice, onLogin, onRegister, onOpenStaff }: Prop
           {message}
         </p>
 
-        <button type="submit" className="login-btn" disabled={busy}>
+        <GlassButton type="submit" className="login-btn" disabled={busy}>
           <img src="/figma/login-icon.svg" alt="" />
           <span>{busy ? "Checking…" : mode === "login" ? "Login" : "Sign up"}</span>
-        </button>
+        </GlassButton>
 
         <div className="login-links">
           <button type="button" className="login-link" onClick={switchMode}>
             {mode === "login" ? "New here? Create an account" : "Already registered? Sign in"}
-          </button>
-          <button type="button" className="login-staff-link" onClick={onOpenStaff}>
-            Staff / Admin portal →
           </button>
         </div>
 
@@ -147,6 +146,7 @@ export default function Login({ notice, onLogin, onRegister, onOpenStaff }: Prop
             : "Your username is checked against the school picture server first."}
         </p>
       </form>
+      </GlassScope>
     </section>
   );
 }

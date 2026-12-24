@@ -61,6 +61,7 @@ function displayAddons(catalog: Catalog, kind: "topping" | "side"): DisplayAddon
 function useStageFit() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [u, setU] = useState(1);
+  const [landscape, setLandscape] = useState(false);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -77,7 +78,15 @@ function useStageFit() {
       const vw = (el.clientWidth || window.innerWidth) - pl - pr;
       const vh = (el.clientHeight || window.innerHeight) - pt - pb;
       if (vw <= 0 || vh <= 0) return;
-      setU(Math.min(vw / DESIGN_W, vh / DESIGN_H));
+      // Landscape on any device (phones, tablets, PCs): rotate the portrait
+      // frame so it fills the viewport instead of shrinking to a tiny strip.
+      const isLandscape = vw > vh;
+      setLandscape(isLandscape);
+      if (isLandscape) {
+        setU(Math.min(vw / DESIGN_H, vh / DESIGN_W));
+      } else {
+        setU(Math.min(vw / DESIGN_W, vh / DESIGN_H));
+      }
     };
 
     apply();
@@ -92,11 +101,11 @@ function useStageFit() {
     };
   }, []);
 
-  return { stageRef, u };
+  return { stageRef, u, landscape };
 }
 
 export default function App() {
-  const { stageRef, u } = useStageFit();
+  const { stageRef, u, landscape } = useStageFit();
 
   // ---------- theme ----------
   const [theme, setTheme] = useState<Theme>(() => {
@@ -116,6 +125,13 @@ export default function App() {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme === "dark" ? "#0f130f" : "#ffffff");
+    const statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (statusBar) statusBar.setAttribute("content", theme === "dark" ? "black" : "default");
+    // Safari keeps the original page colour unless the root colour-scheme and
+    // background are updated explicitly when the theme changes.
+    document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.backgroundColor = theme === "dark" ? "#0f130f" : "#ffffff";
+    if (document.body) document.body.style.backgroundColor = theme === "dark" ? "#0f130f" : "#ffffff";
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
@@ -454,7 +470,7 @@ export default function App() {
   // ---------- boot / connection error screen ----------
   if (!authChecked || bootError) {
     return (
-      <div ref={stageRef} className="stage tone-green" style={{ "--u": u } as CSSProperties}>
+      <div ref={stageRef} className={"stage tone-green" + (landscape ? " is-landscape" : "")} style={{ "--u": u } as CSSProperties}>
         <div className="col">
           <div className="screen gradient-screen boot-screen">
             <div className="boot-card" role={bootError ? "alert" : "status"}>
@@ -510,17 +526,13 @@ export default function App() {
   const tone = screen === "login" || screen === "profile" ? "green" : "white";
 
   return (
-    <div ref={stageRef} className={`stage tone-${tone}`} style={{ "--u": u } as CSSProperties}>
+    <div ref={stageRef} className={`stage tone-${tone}` + (landscape ? " is-landscape" : "")} style={{ "--u": u } as CSSProperties}>
       <div className="col">
         {screen === "login" && (
           <Login
             notice={loginNotice}
             onLogin={handleLogin}
             onRegister={handleRegister}
-            onOpenStaff={() => {
-              setLoginNotice("");
-              window.location.hash = "#staff";
-            }}
           />
         )}
 
