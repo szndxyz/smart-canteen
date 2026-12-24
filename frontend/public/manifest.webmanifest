@@ -1,0 +1,19 @@
+{
+  "name": "Smart Canteen",
+  "short_name": "Canteen",
+  "description": "Smart Canteen ordering app",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/figma/success-circle.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,5 +1,25 @@
-node_modules/
-dist/
+# Dependencies / build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# Bundled portable Node + upstream reference clones (kept in the workspace, not source)
+tools/
+sources/
+
+# Runtime logs
+logs/
 *.log
+
+# Cached student pictures fetched from mukschool.com
+backend/storage/
+
+# Python test caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editor / OS noise
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db

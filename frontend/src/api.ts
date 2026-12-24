@@ -1,0 +1,299 @@
+// Typed client for the PHP/MySQL backend.
+// All requests are same-origin (`/api/...`): Vite proxies them in development and
+// the PHP server serves both the built SPA and the API in the default setup.
+
+export type Role = "customer" | "employee" | "admin";
+
+export type User = {
+  id: number;
+  role: Role;
+  username: string;
+  /** Customers: their username. Staff: their full name. */
+  name: string;
+  /** Customers: /api/avatar.php?... (picture fetched from the school server). Staff: null. */
+  avatar: string | null;
+};
+
+export type CatalogItem = {
+  id: string;
+  name: string;
+  price: number;
+  image: string;
+  available: boolean;
+  sortOrder: number;
+};
+
+export type CatalogAddon = {
+  id: string;
+  name: string;
+  price: number;
+  kind: "topping" | "side";
+  available: boolean;
+  sortOrder: number;
+};
+
+export type Catalog = {
+  items: CatalogItem[];
+  addons: CatalogAddon[];
+};
+
+export type OrderStatus = "pending" | "preparing" | "ready" | "completed" | "cancelled";
+
+export type OrderAddon = { id: string; name: string; price: number };
+
+export type OrderLine = {
+  itemId: string;
+  name: string;
+  unitPrice: number;
+  qty: number;
+  addons: OrderAddon[];
+  addonsPrice: number;
+  lineTotal: number;
+};
+
+export type Order = {
+  id: number;
+  code: string;
+  status: OrderStatus;
+  total: number;
+  createdAt: string;
+  updatedAt: string;
+  customerName: string;
+  customerUsername: string;
+  items: OrderLine[];
+};
+
+export type OrderDraftLine = {
+  itemId: string;
+  qty: number;
+  addons: string[];
+};
+
+export type AdminOverview = {
+  stats: {
+    totalOrders: number;
+    activeOrders: number;
+    pendingOrders: number;
+    completedOrders: number;
+    cancelledOrders: number;
+    revenueTotal: number;
+    revenueToday: number;
+    ordersToday: number;
+  };
+  users: {
+    customers: Array<{
+      id: number;
+      username: string;
+      orderCount: number;
+      createdAt: string;
+    }>;
+    employees: Array<{ id: number; username: string; name: string; createdAt: string }>;
+    admins: Array<{ id: number; username: string; name: string; createdAt: string }>;
+    counts: { customers: number; employees: number; admins: number };
+  };
+  menu: Array<{ id: string; name: string; price: number; image: string; available: boolean }>;
+};
+
+export const ORDER_STATUSES: OrderStatus[] = [
+  "pending",
+  "preparing",
+  "ready",
+  "completed",
+  "cancelled",
+];
+
+export const NEXT_STATUSES: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["preparing", "cancelled"],
+  preparing: ["ready", "cancelled"],
+  ready: ["completed", "cancelled"],
+  completed: [],
+  cancelled: [],
+};
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  pending: "Pending",
+  preparing: "Preparing",
+  ready: "Ready",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong. Please try again.";
+}
+
+let csrfToken = "";
+
+function captureToken(response: Response) {
+  const token = response.headers.get("X-CSRF-Token");
+  if (token) csrfToken = token;
+}
+
+async function fetchMeRaw(): Promise<{ user: User | null }> {
+  let response: Response;
+  try {
+    response = await fetch("/api/auth/me.php", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError("Cannot reach the canteen server. Make sure PHP and MySQL are running.", 0);
+  }
+  captureToken(response);
+  const data = await readJson(response);
+  if (!response.ok) {
+    throw new ApiError(pickError(data, "Could not reach the canteen server."), response.status);
+  }
+  return data as { user: User | null };
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError(
+      "The server sent an unexpected response. Check that PHP is running and the database is imported.",
+      response.status || 500,
+    );
+  }
+}
+
+function pickError(data: unknown, fallback: string): string {
+  if (data && typeof data === "object" && "error" in data) {
+    const value = (data as { error?: unknown }).error;
+    if (typeof value === "string" && value) return value;
+  }
+  return fallback;
+}
+
+async function ensureCsrf(): Promise<void> {
+  if (csrfToken) return;
+  await fetchMeRaw();
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST";
+  body?: unknown;
+};
+
+async function request<T>(path: string, options: RequestOptions = {}, canRetry = true): Promise<T> {
+  const method = options.method ?? "GET";
+  if (method !== "GET") {
+    await ensureCsrf();
+  }
+
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError("Cannot reach the canteen server. Make sure PHP and MySQL are running.", 0);
+  }
+
+  captureToken(response);
+  const data = await readJson(response);
+
+  // Expired CSRF token (for example after the session was refreshed in another tab).
+  // Fetch a fresh token and replay the request once.
+  if (response.status === 419 && canRetry) {
+    csrfToken = "";
+    await ensureCsrf();
+    return request<T>(path, options, false);
+  }
+
+  if (!response.ok) {
+    if (response.status === 419) {
+      throw new ApiError("Your session expired. Refresh the page and try again.", 419);
+    }
+    throw new ApiError(pickError(data, "The request could not be completed."), response.status);
+  }
+
+  return data as T;
+}
+
+export const api = {
+  me: (): Promise<{ user: User | null }> => fetchMeRaw(),
+
+  login: (role: Role, username: string, password: string): Promise<{ user: User }> =>
+    request("/auth/login.php", { method: "POST", body: { role, username, password } }),
+
+  register: (username: string, password: string): Promise<{ user: User }> =>
+    request("/auth/register.php", {
+      method: "POST",
+      body: { username, password },
+    }),
+
+  logout: async (): Promise<{ ok: boolean }> => {
+    try {
+      return await request("/auth/logout.php", { method: "POST", body: {} });
+    } finally {
+      // The server destroys the session (and its CSRF token) on logout. Drop
+      // the cached token so the next signed-out POST first fetches a fresh
+      // anonymous session + token from /auth/me.php.
+      csrfToken = "";
+    }
+  },
+
+  catalog: (): Promise<Catalog> => request("/menu.php"),
+
+  createOrder: (items: OrderDraftLine[]): Promise<{ order: Order }> =>
+    request("/orders/create.php", { method: "POST", body: { items } }),
+
+  listOrders: (limit = 50, status?: OrderStatus): Promise<{ orders: Order[] }> => {
+    const query = `limit=${limit}${status ? `&status=${encodeURIComponent(status)}` : ""}`;
+    return request(`/orders/list.php?${query}`);
+  },
+
+  updateOrderStatus: (orderId: number, status: OrderStatus): Promise<{ order: Order }> =>
+    request("/orders/status.php", { method: "POST", body: { orderId, status } }),
+
+  overview: (): Promise<AdminOverview> => request("/admin/overview.php"),
+
+  setMenuAvailability: (
+    itemId: string,
+    available: boolean,
+  ): Promise<{ item: { id: string; name: string; available: boolean } }> =>
+    request("/admin/menu.php", { method: "POST", body: { itemId, available } }),
+};
+
+export function formatClock(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function formatDay(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+export function orderSummary(order: Order): string {
+  return order.items
+    .map((line) => `${line.qty}× ${line.name}`)
+    .join(" · ");
+}
