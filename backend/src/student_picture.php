@@ -7,13 +7,16 @@
  * (jpg, jpeg, png, gif, webp or bmp, lower- or uppercase extension).
  * Staff accounts (employees / admins) do not use this check.
  *
- * The picture bytes are cached under backend/storage/avatars so the SPA can
- * show the fetched picture through /api/avatar.php without re-downloading it
- * on every page view. STUDENT_PICTURE_BASE overrides the base URL for tests.
+ * The backend never downloads or stores picture bytes: curl asks for the
+ * first 64 bytes only (Range request) and the image magic numbers are checked.
+ * /api/avatar.php then redirects the browser to the school URL, so the browser
+ * loads and caches the picture itself. STUDENT_PICTURE_BASE overrides the base
+ * URL for tests.
  */
 declare(strict_types=1);
 
-const STUDENT_PICTURE_MAX_BYTES = 6291456; // 6 MB
+const STUDENT_PICTURE_PROBE_BYTES = 64;
+const STUDENT_PICTURE_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 function student_username_is_valid(string $username): bool
 {
@@ -42,56 +45,77 @@ function student_picture_url(string $username, string $ext): string
     return student_picture_base_url() . rawurlencode($username) . '.' . $ext;
 }
 
+/** Image type from the file's magic bytes; null for anything else (HTML, empty, ...). */
 function student_picture_mime(string $bytes): ?string
 {
-    if ($bytes === '') {
-        return null;
+    if (strlen($bytes) >= 3 && $bytes[0] === "\xFF" && $bytes[1] === "\xD8" && $bytes[2] === "\xFF") {
+        return 'image/jpeg';
     }
-    $info = @getimagesizefromstring($bytes);
-    if (!is_array($info) || empty($info['mime'])) {
-        return null;
+    if (strlen($bytes) >= 8 && substr($bytes, 0, 8) === "\x89PNG\r\n\x1A\n") {
+        return 'image/png';
     }
-    $mime = strtolower((string) $info['mime']);
-    $allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'];
-    return in_array($mime, $allowed, true) ? $mime : null;
-}
-
-/**
- * Look for <username>.<ext> on the school picture host.
- *
- * @param list<string>|null $extensions
- * @return array{ext: string, bytes: string, mime: string}|null
- */
-function student_picture_fetch_remote(string $username, ?array $extensions = null): ?array
-{
-    if (!student_username_is_valid($username)) {
-        return null;
-    }
-    $extensions = $extensions ?? student_picture_extensions();
-    if ($extensions === []) {
-        return null;
-    }
-
-    if (function_exists('curl_multi_init')) {
-        return student_picture_fetch_curl_multi($username, $extensions);
-    }
-
-    foreach ($extensions as $ext) {
-        $picture = student_picture_fetch_stream($username, $ext);
-        if ($picture !== null) {
-            return $picture;
+    if (strlen($bytes) >= 6) {
+        $head = substr($bytes, 0, 6);
+        if ($head === 'GIF87a' || $head === 'GIF89a') {
+            return 'image/gif';
         }
+    }
+    if (strlen($bytes) >= 12 && substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') {
+        return 'image/webp';
+    }
+    if (strlen($bytes) >= 2 && $bytes[0] === 'B' && $bytes[1] === 'M') {
+        return 'image/bmp';
     }
     return null;
 }
 
+/** @return list<mixed> */
+function student_picture_curl_options(string $username, string $ext, string &$buffer): array
+{
+    return [
+        CURLOPT_URL => student_picture_url($username, $ext),
+        CURLOPT_TIMEOUT => 6,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 2,
+        CURLOPT_USERAGENT => STUDENT_PICTURE_USER_AGENT,
+        CURLOPT_HTTPHEADER => [
+            'Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+            'Range: bytes=0-' . (STUDENT_PICTURE_PROBE_BYTES - 1),
+        ],
+        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$buffer): int {
+            $room = STUDENT_PICTURE_PROBE_BYTES - strlen($buffer);
+            if ($room <= 0) {
+                return 0; // enough bytes to identify the image: stop the download
+            }
+            $buffer .= substr($chunk, 0, $room);
+            return strlen($chunk) > $room ? 0 : strlen($chunk);
+        },
+    ];
+}
+
+/** @return array{ext: string, mime: string}|null */
+function student_picture_probe_ok(string $ext, int $code, int $errno, string $buffer): ?array
+{
+    // CURLE_WRITE_ERROR (23) means our write callback stopped the transfer
+    // after the first bytes; the probe is complete in that case too.
+    if ($errno !== 0 && $errno !== 23) {
+        return null;
+    }
+    if ($code !== 200 && $code !== 206) {
+        return null;
+    }
+    $mime = student_picture_mime($buffer);
+    return $mime === null ? null : ['ext' => $ext, 'mime' => $mime];
+}
+
 /**
- * Fetch every candidate extension in parallel and keep the first valid image
- * in preference order. Anything that is not HTTP 200 + real image bytes
- * (404 pages, Cloudflare errors, HTML, empty files) is rejected.
+ * Probe every candidate extension in parallel and keep the first valid image
+ * in preference order. Anything that is not HTTP 200/206 + real image magic
+ * bytes (404 pages, Cloudflare errors, HTML, empty files) is rejected.
  *
  * @param list<string> $extensions
- * @return array{ext: string, bytes: string, mime: string}|null
+ * @return array{ext: string, mime: string}|null
  */
 function student_picture_fetch_curl_multi(string $username, array $extensions): ?array
 {
@@ -102,32 +126,14 @@ function student_picture_fetch_curl_multi(string $username, array $extensions): 
 
     $handles = [];
     $buffers = [];
-    $oversize = [];
 
     foreach (array_values($extensions) as $i => $ext) {
         $buffers[$i] = '';
-        $oversize[$i] = false;
-        $ch = curl_init(student_picture_url($username, $ext));
+        $ch = curl_init();
         if ($ch === false) {
             continue;
         }
-        curl_setopt_array($ch, [
-            CURLOPT_TIMEOUT => 6,
-            CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 2,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            CURLOPT_HTTPHEADER => ['Accept: image/avif,image/webp,image/apng,image/*,*/*;q=0.8'],
-            CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$buffers, &$oversize, $i): int {
-                $length = strlen($chunk);
-                if (strlen($buffers[$i]) + $length > STUDENT_PICTURE_MAX_BYTES) {
-                    $oversize[$i] = true;
-                    return 0; // abort this handle; it is too large to be an avatar
-                }
-                $buffers[$i] .= $chunk;
-                return $length;
-            },
-        ]);
+        curl_setopt_array($ch, student_picture_curl_options($username, $ext, $buffers[$i]));
         if (defined('CURLOPT_PROTOCOLS')) {
             curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         }
@@ -155,113 +161,38 @@ function student_picture_fetch_curl_multi(string $username, array $extensions): 
         $ch = $entry['handle'];
         $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $errno = curl_errno($ch);
-        $bytes = $buffers[$i] ?? '';
-        if ($best === null && $errno === 0 && $code === 200 && empty($oversize[$i])) {
-            $mime = student_picture_mime($bytes);
-            if ($mime !== null) {
-                $best = ['ext' => $entry['ext'], 'bytes' => $bytes, 'mime' => $mime];
-            }
+        if ($best === null) {
+            $best = student_picture_probe_ok($entry['ext'], $code, $errno, $buffers[$i] ?? '');
         }
         curl_multi_remove_handle($mh, $ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80500) {
+            curl_close($ch); // deprecated since PHP 8.5 (no effect since PHP 8.0)
+        }
     }
     curl_multi_close($mh);
 
     return $best;
 }
 
-/** @return array{ext: string, bytes: string, mime: string}|null */
-function student_picture_fetch_stream(string $username, string $ext): ?array
+/**
+ * Look for <username>.<ext> on the school picture host.
+ *
+ * @param list<string>|null $extensions
+ * @return array{ext: string, mime: string}|null
+ */
+function student_picture_fetch_remote(string $username, ?array $extensions = null): ?array
 {
-    $context = stream_context_create([
-        'http' => [
-            'method' => 'GET',
-            'timeout' => 5,
-            'follow_location' => 1,
-            'max_redirects' => 2,
-            'ignore_errors' => true,
-            'user_agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'header' => "Accept: image/*,*/*;q=0.8\r\n",
-        ],
-        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
-    ]);
-    $bytes = @file_get_contents(
-        student_picture_url($username, $ext),
-        false,
-        $context,
-        0,
-        STUDENT_PICTURE_MAX_BYTES + 1
-    );
-    $headers = $http_response_header ?? [];
-    $status = '';
-    if (is_array($headers)) {
-        foreach ($headers as $line) {
-            if (is_string($line) && preg_match('#^HTTP/\S+\s+(\d{3})#i', $line, $m) === 1) {
-                $status = $m[1];
-            }
-        }
-    }
-    if (!is_string($bytes) || strlen($bytes) > STUDENT_PICTURE_MAX_BYTES || $status !== '200') {
+    if (!student_username_is_valid($username)) {
         return null;
     }
-    $mime = student_picture_mime($bytes);
-    return $mime === null ? null : ['ext' => $ext, 'bytes' => $bytes, 'mime' => $mime];
-}
-
-// ---------------------------------------------------------------------------
-// Local cache (served by /api/avatar.php)
-// ---------------------------------------------------------------------------
-function student_picture_storage_dir(): string
-{
-    return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'avatars';
-}
-
-function student_picture_cache_file(string $username, string $ext): string
-{
-    $safeExt = strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', $ext));
-    return student_picture_storage_dir() . DIRECTORY_SEPARATOR . hash('sha256', strtolower($username)) . '.' . $safeExt;
-}
-
-/** @param array{ext: string, bytes: string, mime: string} $picture */
-function student_picture_cache_store(string $username, array $picture): void
-{
-    $dir = student_picture_storage_dir();
-    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
-        return;
-    }
-
-    $target = student_picture_cache_file($username, $picture['ext']);
-    $tmp = $target . '.tmp-' . bin2hex(random_bytes(4));
-    if (@file_put_contents($tmp, $picture['bytes'], LOCK_EX) === false) {
-        @unlink($tmp);
-        return;
-    }
-    if (!@rename($tmp, $target)) {
-        @unlink($tmp);
-        return;
-    }
-
-    foreach (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] as $ext) {
-        $path = student_picture_cache_file($username, $ext);
-        if ($path !== $target && is_file($path)) {
-            @unlink($path);
-        }
-    }
-}
-
-/** @return array{ext: string, bytes: string, mime: string}|null */
-function student_picture_cache_load(string $username, string $ext): ?array
-{
-    $file = student_picture_cache_file($username, $ext);
-    if (!is_file($file)) {
+    $extensions = $extensions ?? student_picture_extensions();
+    if ($extensions === []) {
         return null;
     }
-    $bytes = @file_get_contents($file);
-    if (!is_string($bytes) || $bytes === '') {
-        return null;
+    if (function_exists('curl_multi_init')) {
+        return student_picture_fetch_curl_multi($username, $extensions);
     }
-    $mime = student_picture_mime($bytes);
-    return $mime === null ? null : ['ext' => $ext, 'bytes' => $bytes, 'mime' => $mime];
+    return null;
 }
 
 function customer_avatar_url(string $username): string
@@ -271,9 +202,8 @@ function customer_avatar_url(string $username): string
 
 /**
  * Verify that the username has a real student picture on the school server.
- * Registers the picture in the local cache and returns it.
  *
- * @return array{ext: string, bytes: string, mime: string}
+ * @return array{ext: string, mime: string}
  */
 function require_student_picture(string $username, int $failureStatus = 422): array
 {
@@ -284,6 +214,5 @@ function require_student_picture(string $username, int $failureStatus = 422): ar
             $failureStatus
         );
     }
-    student_picture_cache_store($username, $picture);
     return $picture;
 }

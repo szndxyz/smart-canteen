@@ -1,6 +1,6 @@
 # Smart Canteen — integrated ordering platform
 
-A working canteen system that pairs **szndxyz's React/Vite customer app** (the pixel-faithful Figma mobile flow) with a **PHP 8 / MySQL backend** derived from **SuryaVamsi-P's role-based canteen platform**. Customers register and sign in with only a school username and password; the backend checks the username against student pictures on `mukschool.com` before accepting it, then shows that fetched picture in the Home name pill and Profile. Customers order from the phone-shaped app; employees run the kitchen queue; admins watch sales and switch menu items on or off — all against one persisted database of accounts, orders, order lines and bills.
+A working canteen system that pairs **szndxyz's React/Vite customer app** (the pixel-faithful Figma mobile flow) with a **PHP 8 / MySQL backend** derived from **SuryaVamsi-P's role-based canteen platform**. Customers sign in with only their school student number (username) — the school has no passwords; the backend checks the number against student pictures on `mukschool.com` before accepting it, creates the canteen account on first sign-in, and shows that fetched picture in the Home name pill and Profile. Customers order from the phone-shaped app; employees run the kitchen queue; admins watch sales and switch menu items on or off — all against one persisted database of accounts, orders, order lines and bills.
 
 | Customer flow | Staff portal |
 |---|---|
@@ -29,9 +29,9 @@ Both originals are preserved untouched under `sources/` for reference. The worki
 | Staff portal (employee + admin) | `http://127.0.0.1:8080/#staff` |
 | Stack | React 18, TypeScript, Vite 8 · PHP 8 (mysqli) · MySQL 8 / MariaDB 10.4+ |
 | Serving model | One origin: PHP serves the built SPA **and** `/api` (no CORS, cookie sessions) |
-| Auth | PHP sessions (`CANTEEN_SESSID`, HttpOnly, SameSite=Lax) + `password_hash` bcrypt + per-session CSRF token |
-| Customer identity | Username + password only; username verified against `mukschool.com/ckstudent/fileupload/<username>.<ext>` (jpg/jpeg/png/gif/webp/bmp) before account access |
-| Demo data | 8 menu items, 12 add-ons, 1 employee, 1 admin, 0 customer accounts, 0 orders (customers self-register with a real school username) |
+| Auth | PHP sessions or D1 sessions (`CANTEEN_SESSID`, HttpOnly, SameSite=Lax, Secure on HTTPS) + per-session CSRF token; staff passwords hashed (bcrypt on PHP, PBKDF2-SHA256 on Workers) |
+| Customer identity | Student number (username) only — no password; verified against `mukschool.com/ckstudent/fileupload/<username>.<ext>` (jpg/jpeg/png/gif/webp/bmp) before account access; account created on first sign-in |
+| Demo data | 8 menu items, 12 add-ons, 1 employee, 1 admin, 0 customer accounts, 0 orders (a customer account is created on first sign-in with a real student number) |
 
 ---
 
@@ -46,7 +46,7 @@ Both originals are preserved untouched under `sources/` for reference. The worki
 | Login / register / logout flows | SuryaVamsi PHP login files | Rebuilt as JSON endpoints under `/api/auth/*` with validation, hashing, CSRF and session regeneration |
 | Role dashboards | SuryaVamsi placeholder dashboards | Real React **staff portal** (`#staff`): kitchen queue for employees, stats + menu availability + accounts for admins |
 | Order handling | *Not implemented upstream* | New normalized `orders` + `order_items` + `menu_items` + `addons` tables, server-side pricing, workflow state machine |
-| Customer identity check | *Not implemented upstream* | Username-only customers verified against `mukschool.com/ckstudent/fileupload/<username>.<ext>`; fetched picture cached and shown in the Home name pill + Profile |
+| Customer identity check | *Not implemented upstream* | Username-only customers verified against `mukschool.com/ckstudent/fileupload/<username>.<ext>`; the picture loads from the school site (browser-cached) in the Home name pill + Profile |
 
 ---
 
@@ -66,9 +66,8 @@ Both originals are preserved untouched under `sources/` for reference. The worki
                          │  backend/public/  →  index.html + assets/ (built SPA)                   │
                          │  backend/public/api/  →  thin JSON endpoints                            │
                          │  backend/src/bootstrap.php  →  session, CSRF, auth guards, errors       │
-                         │  backend/src/student_picture.php → mukschool.com picture probe + cache  │
+                         │  backend/src/student_picture.php → mukschool.com picture probe (Range)  │
                          │  backend/src/orders.php     →  order hydration + workflow rules         │
-                         │  backend/storage/avatars/   →  cached student pictures                  │
                          └───────────────────────────────────┬───────────────────────────────────┘
                                                              │  mysqli prepared statements
                                                              ▼
@@ -78,7 +77,7 @@ Both originals are preserved untouched under `sources/` for reference. The worki
                          └────────────────────────────────────────────────────────────────────────┘
 ```
 
-The backend also makes outbound HTTPS requests to the school picture host (`https://mukschool.com/ckstudent/fileupload/...`) during customer login and registration; it is the only external dependency at runtime.
+The backend makes outbound HTTPS requests to the school picture host (`https://mukschool.com/ckstudent/fileupload/...`) during customer login and registration, and the browser loads customer avatars from that same host; it is the only external dependency at runtime.
 
 **Development mode:** Vite on `:5173` proxies `/api` to PHP on `:8000` (see `frontend/vite.config.ts`). **Default mode:** `scripts/build.ps1` copies `frontend/dist` into `backend/public`, and one PHP server on `:8080` serves both.
 
@@ -88,18 +87,18 @@ The backend also makes outbound HTTPS requests to the school picture host (`http
 2. Every `POST` must echo that token in the `X-CSRF-Token` request header, or it gets `419`.
 3. `login` / `register` regenerate the session id and rotate the CSRF token; the new token is returned in the same response header.
 4. The client (`src/api.ts`) captures the header on every response, retries a `419` once with a fresh token, and drops its cached token on logout (the server destroyed the session).
-5. Passwords are stored only as bcrypt hashes (`password_hash` / `password_verify`). JSON errors never include hashes or stack traces.
-6. Staff roles (employee/admin) sign in with `username` + password as before. Normal customers are checked against the school picture server first (below).
+5. Staff passwords are stored only as hashes (bcrypt `password_hash` / `password_verify` on PHP, PBKDF2-SHA256 on Workers). Students have no passwords. JSON errors never include hashes or stack traces.
+6. Staff roles (employee/admin) sign in with `username` + password as before. Normal customers sign in with only their student number and are checked against the school picture server first (below).
 
 ### Customer identity check (username only)
 
-Normal customers have **only a username and password** — no full name, student ID or other profile field exists in the schema, registration form, API payload, Home pill or Profile. Both customer login and registration run the same verification before touching an account:
+Normal customers have **only a school username / student number** — no password (the school has no passwords), no full name and no other profile field in the schema, login form, API payload, Home pill or Profile. Customer login and registration run the same verification before touching an account:
 
 1. Validate the username characters (`A-Z a-z 0-9 . _ -`, 1–50 chars, no `..`).
-2. Probe `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` in parallel for `jpg`, `jpeg`, `png`, `gif`, `webp`, `bmp` (lower- and uppercase). Each request has a short timeout, follows at most two redirects, and caps the body at 6 MB.
-3. Accept only **HTTP 200** with bytes `getimagesizefromstring()` recognises as a real image of an allowed type. 404s, HTML error pages, empty files, Cloudflare/challenge pages, over-size bodies and non-image bytes all count as "nothing was fetched".
-4. If no format yields a picture: registration returns `422` and login returns `401` with "That username was not found in the school student records…"; no row is created and no session starts. If a picture is found, the extension is stored in `customers.picture_ext`, the bytes are cached under `backend/storage/avatars/` and the customer proceeds to the normal password check.
-5. `GET /api/avatar.php?username=<username>` serves the cached picture with its real `image/*` Content-Type. `User.avatar` carries that URL, so the Home `.name-pill` and the Profile `.avatar` display the fetched school picture. Missing/traversal usernames return `404`.
+2. Probe `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` in parallel for `jpg`, `jpeg`, `png`, `gif`, `webp`, `bmp` (lower- and uppercase). Each request asks only for the first 64 bytes (`Range: bytes=0-63`), has a short timeout, and follows at most two redirects. The transfer is cancelled once those bytes arrive, so the picture is never downloaded.
+3. Accept only **HTTP 200/206** whose first bytes carry a real image signature (JPEG, PNG, GIF, WebP, BMP). 404s, HTML error pages, empty files, Cloudflare/challenge pages and non-image bytes all count as "nothing was fetched".
+4. If no format yields a picture: registration returns `422` and login returns `401` with "That username was not found in the school student records…"; no row is created and no session starts. If a picture is found, the extension is stored in `customers.picture_ext` (the Workers build also caches that lookup in the Cache API for 24 h) and the customer is signed in. The canteen account is created on first sign-in; there is no password check.
+5. `GET /api/avatar.php?username=<username>` does not stream the picture: it answers `302` with `Location: <school URL>` and `Cache-Control: public, max-age=86400`. `User.avatar` carries that URL, so the browser loads the picture straight from the school site and keeps it in its own HTTP cache. The Home `.name-pill` and Profile `.avatar` use `referrerpolicy="no-referrer"`. Missing/traversal usernames return `404`.
 6. Staff accounts (`employees`, `admins`) keep their full names and are not picture-checked.
 
 The picture base URL defaults to the real school host. Set `STUDENT_PICTURE_BASE` (or start with `scripts\start.ps1 -PictureBase <url>`) to use local fixture pictures for offline tests/demos.
@@ -110,7 +109,7 @@ The picture base URL defaults to the real school host. Set `STUDENT_PICTURE_BASE
 
 ### Customer app — `http://127.0.0.1:8080/`
 
-- **Login / registration** on the Figma login card: username + password only (registration has no full-name field), 8–72 char password, inline validation and API errors, link to the staff portal. The backend verifies every customer username against the school picture server first; usernames with no school picture are rejected as not real.
+- **Login** on the Figma login card: student number (school username) only — no password field and no separate registration form, inline validation and API errors, link to the staff portal. The backend verifies the student number against the school picture server first; numbers with no school picture are rejected as not real, and a valid first-time number gets its canteen account automatically.
 - **Home** loads the live catalog from `GET /api/menu.php`: 8 tiles with DB names/prices, loading spinner, error + retry state, sold-out tiles disabled with badge. The top-left name pill shows the customer's username and the school picture fetched at login/registration (with an initial fallback if the image fails).
 - **Search** uses the upstream fuzzy matcher against live items and highlights matched letters.
 - **Product** keeps the exact topping/side card geometry; names and prices come from the DB; portion stepper 1–99; live line total; add-on cards are real toggle buttons.
@@ -137,13 +136,13 @@ The picture base URL defaults to the real school host. Set `STUDENT_PICTURE_BASE
 | Role | Username | Password | Where |
 |---|---|---|---|
 | Employee | `ravi` | `employee123` | Staff portal (`/#staff`, Employee tab) |
-| Admin | `admin` | `admin123` | Staff portal (`/#staff`, Admin tab) |
+| Admin | `sumintra` | `sumintrakraisin` | Staff portal (`/#staff`, Admin tab) |
 
-Staff accounts keep their full names (`Ravi Kumar`, `Canteen Administrator`) and are not picture-checked. There is no staff self-registration.
+Staff accounts keep their full names (`Ravi Kumar`, `Sumintra`) and are not picture-checked. There is no staff self-registration.
 
 ### Customers (not seeded — verified against school pictures)
 
-Normal customers have **only a username and a password**, and none are pre-seeded because a customer username is only accepted when a picture exists at `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` (jpg/jpeg/png/gif/webp/bmp). To use the customer app, open `http://127.0.0.1:8080/`, choose **Create an account**, and register a real school username that has a picture on that server with a password of at least 8 characters. Signing in later with the same username/password re-checks the picture first. Names such as `sophia` or `liam` are not preloaded because there is no guarantee their pictures exist on the real school host.
+Normal customers have **only a school username / student number** — no password — and none are pre-seeded because a username is only accepted when a picture exists at `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` (jpg/jpeg/png/gif/webp/bmp). To use the customer app, open `http://127.0.0.1:8080/` and enter a real student number that has a picture on that server; the canteen account is created on first sign-in and the picture is re-checked every time. Names such as `sophia` or `liam` are not preloaded because there is no guarantee their pictures exist on the real school host.
 
 For **offline tests/demos**, bundled fixture pictures live in `tests/fixtures/pictures/` and can be served by the mock picture host:
 
@@ -161,7 +160,7 @@ python tests\mock_picture_server.py --port 8090
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -NoOpen -PictureBase http://127.0.0.1:8090/
 ```
 
-Then register `sophia`, `liam` or `smoke_student` in the app with any ≥8-character password, or sign in after registering. Any other username (e.g. `ghost_student`) returns 404 for every picture format and is rejected as not real.
+Then sign in as `sophia`, `liam` or `smoke_student` with only the student number (no password). Any other username (e.g. `ghost_student`) returns 404 for every picture format and is rejected as not real.
 
 Seed menu: Cheeseburger Wendy's Burger $8.245, Crispy French Fries $3.50, Coleslaw $2.90, Garden Salad $4.20, Onion Rings $3.80, Mozzarella Sticks $4.60, Cheese Bites $3.20, Bacon Bites $4.80. Add-ons: 7 toppings at $0.50 (Tomato, Onions, Pickles, Bacons, Cheese, Mushroom, Avocado) and 5 side options at $1.00 (Fries, Coleslaw, Salad, Onion, Mozzarella).
 
@@ -238,7 +237,6 @@ npm run dev
 | MySQL client / server | XAMPP paths, then PATH | `MYSQL_BIN`, `MYSQLD_BIN`, `MYSQLD_INI` |
 | HTTP port (built app) | `8080` | `scripts\start.ps1 -Port <n>` |
 | School picture host base | `https://mukschool.com/ckstudent/fileupload/` | `STUDENT_PICTURE_BASE` env var, or `scripts\start.ps1 -PictureBase <url>` |
-| Picture cache directory | `backend/storage/avatars/` (gitignored) | fixed relative to `backend/src` |
 | Vite dev API target | `http://127.0.0.1:8000` | edit `frontend/vite.config.ts` |
 | Smoke test API base | `http://127.0.0.1:8080` | `SMOKE_BASE` |
 | E2E browser base | `http://127.0.0.1:8080/` | `E2E_BASE` |
@@ -246,6 +244,48 @@ npm run dev
 ### Hosting with Apache / XAMPP
 
 Point a virtual host's `DocumentRoot` at `backend/public` (or use `php -S` behind a process manager). The SPA references assets, `/figma/*`, `/fonts/*` and `/api/*` from the **server root**, so serve it at a domain root rather than a subfolder — or change `base` in `vite.config.ts` and the API paths and rebuild. PHP's built-in server is single-threaded; it is perfect for a demo or single-classroom canteen, Apache is the safer choice for real parallel load.
+
+### Hosting on Cloudflare Workers (D1)
+
+The same app also runs on Cloudflare Workers. The port lives in `worker/` and keeps the exact JSON API, cookies (`CANTEEN_SESSID`), `X-CSRF-Token` header and status codes, so the SPA needs no changes:
+
+| PHP / MySQL build | Cloudflare Workers build |
+|---|---|
+| PHP 8 + `backend/public/api/*.php` | `worker/index.ts` (TypeScript Worker) |
+| MySQL `canteen_db` | D1 database `smart-canteen-db` (`database/d1_schema.sql`) |
+| PHP sessions | `sessions` table in D1 (`worker/session.ts`) |
+| `password_hash` bcrypt | PBKDF2-SHA256 via Web Crypto (`worker/password.ts`) |
+| Stateless Range probe + `302` to the school picture URL | Same, plus a 24 h lookup cache in the Workers Cache API (`worker/pictures.ts`) |
+| `backend/public/` static files | `frontend/dist` served by the `ASSETS` binding |
+
+`wrangler.jsonc` binds `env.DB` (D1), `env.ASSETS` (built SPA) and the `STUDENT_PICTURE_BASE` var (default `https://mukschool.com/ckstudent/fileupload/`). Every request goes through the Worker: `/api/*` runs the API, everything else is served from `frontend/dist` (with SPA fallback).
+
+Prerequisites: Node.js 22 LTS or bun, plus the root and frontend dependencies (`npm install` in the repo root and in `frontend/`, or `bun install` in both).
+
+```bat
+:: 1. Build the SPA into frontend/dist
+cd frontend && npm ci && npm run build && cd ..
+
+:: 2. Create the D1 database, then put its database_id into wrangler.jsonc
+npx wrangler d1 create smart-canteen-db
+
+:: 3. Import the schema + seed remotely (drops and recreates every table)
+npx wrangler d1 execute smart-canteen-db --remote --file=database/d1_schema.sql
+
+:: 4. Deploy the Worker and assets
+npx wrangler deploy
+```
+
+Replace `npm`/`npx` with `bun`/`bunx` if you use bun. `npm run deploy` (build + `wrangler deploy`) and `npm run db:remote` are shortcuts. Wrangler needs a Cloudflare login (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN`; without either, `npx wrangler deploy --temporary` publishes to a temporary preview account and prints a claim URL.
+
+Local development on Workers (local D1 lives under `.wrangler/`, ignored by git):
+
+```bat
+npx wrangler d1 execute smart-canteen-db --local --file=database/d1_schema.sql
+npx wrangler dev --ip 127.0.0.1 --port 8787 --var STUDENT_PICTURE_BASE:http://127.0.0.1:8090/
+```
+
+The `--var` override points customer picture checks at `tests/mock_picture_server.py` (fixtures `sophia`, `liam`, `smoke_student`), exactly like `-PictureBase` does for the PHP build. Seed staff logins are `ravi / employee123` and `sumintra / sumintrakraisin`; their hashes in `database/d1_schema.sql` are PBKDF2-SHA256 because the Workers runtime has no bcrypt. The Workers runtime has no local disk, so fetched student pictures are cached per data center with the Cache API and re-fetched from the school host on a miss.
 
 ---
 
@@ -256,10 +296,10 @@ Base URL: `/api`. All responses are JSON (`Cache-Control: no-store`). Errors use
 | Method | Endpoint | Access | Body / query | Returns |
 |---|---|---|---|---|
 | GET | `/auth/me.php` | public | — | `{ user: User \| null }`; bootstraps session + CSRF token |
-| POST | `/auth/login.php` | public | `{ role, username, password }` (`role`: `customer` \| `employee` \| `admin`) | `{ user }` — customer usernames are picture-checked first; no picture → `401` |
-| POST | `/auth/register.php` | public | `{ username, password }` (customers only, no full name) | `201 { user }` — picture-checked first, signs the customer in; no picture → `422` |
+| POST | `/auth/login.php` | public | `{ role, username }` for customers (student number only); staff also send `password` (`role`: `customer` \| `employee` \| `admin`) | `{ user }` — customer student numbers are picture-checked first and the account is created on first sign-in; no picture → `401` |
+| POST | `/auth/register.php` | public | `{ username }` (customers only, no password, no full name) | `201 { user }` — picture-checked first, signs the customer in; no picture → `422` |
 | POST | `/auth/logout.php` | session | `{}` | `{ ok: true }` |
-| GET | `/avatar.php` | public | `username` query | `image/png \| jpeg \| …` cached school picture; `404` if unknown/traversal |
+| GET | `/avatar.php` | public | `username` query | `302` redirect to the school picture URL (cacheable, `public, max-age=86400`); `404` if unknown/traversal |
 | GET | `/menu.php` | public | — | `{ items: CatalogItem[], addons: CatalogAddon[] }` |
 | POST | `/orders/create.php` | customer | `{ items: [{ itemId, qty, addons: string[] }] }` | `201 { order }` |
 | GET | `/orders/list.php` | session | `limit` 1–100 (default 50), optional `status` | `{ orders: Order[] }` — own orders for customers, all orders for staff |
@@ -337,14 +377,13 @@ Only the transitions shown are allowed (`completed` and `cancelled` are terminal
 ├── backend/
 │   ├── config/connect.php              # mysqli connection, env overrides, UTC
 │   ├── src/bootstrap.php               # JSON/errors, session, CSRF, auth guards, public_user
-│   ├── src/student_picture.php         # mukschool.com picture probe + local avatar cache
+│   ├── src/student_picture.php         # mukschool.com picture probe (first 64 bytes only)
 │   ├── src/orders.php                  # workflow rules, hydration, select SQL
-│   ├── storage/avatars/                # cached fetched student pictures (gitignored)
 │   └── public/
 │       ├── index.html, assets/, figma/, fonts/   # built SPA (deployed by build.ps1)
 │       └── api/
 │           ├── auth/{me,login,register,logout}.php
-│           ├── avatar.php              # serves the cached school picture
+│           ├── avatar.php              # 302 redirect to the school picture URL
 │           ├── menu.php
 │           ├── orders/{create,list,status}.php
 │           └── admin/{overview,menu}.php
@@ -400,10 +439,10 @@ python tests\e2e.py
 
 `SMOKE_BASE` and `E2E_BASE` default to `http://127.0.0.1:8080`; override them if testing another port.
 
-- **`tests/api_smoke.py`** — **122 checks**: CSRF handshake and forged-token rejection, catalog shape, unauthenticated access, username-only registration, school-picture verification (PNG/JPG fixtures, missing-picture registration 422 + login 401, rejected username not stored), avatar bytes + path traversal 404, short-password/duplicate/invalid-username validation, server-side pricing with tampered client totals, duplicate add-on dedupe, bill creation (when the `mysql` CLI is available), 10 invalid-payload cases, customer isolation, role enforcement (customer/employee/admin), the full legal and illegal status transitions, admin statistics and menu availability, sold-out ordering, logout/re-login with fresh tokens, and role switching in one session.
+- **`tests/api_smoke.py`** — API checks: CSRF handshake and forged-token rejection, catalog shape, unauthenticated access, username-only registration, school-picture verification (PNG/JPG fixtures, missing-picture registration 422 + login 401, rejected username not stored), avatar redirect + path traversal 404, short-password/duplicate/invalid-username validation, server-side pricing with tampered client totals, duplicate add-on dedupe, bill creation (when the `mysql` CLI is available), 10 invalid-payload cases, customer isolation, role enforcement (customer/employee/admin), the full legal and illegal status transitions, admin statistics and menu availability, sold-out ordering, logout/re-login with fresh tokens, and role switching in one session.
 - **`tests/e2e.py`** — Chrome walkthrough of the built SPA on the real API: bad login error, username-only registration for `sophia` (`sophia.png`) through the UI, fetched picture loaded in the Home name pill, product with topping + portion 2, search, cart, order submit, real order code in the popup, profile with fetched picture + order history, hold-to-logout, employee login + `pending → preparing → ready`, admin login + overview, `Complete order`, menu toggle to sold out, dark mode, 1440 px desktop and 390 px mobile layouts, username-only registration for `liam` (`liam.jpg`) seeing the sold-out tile with his picture in the name pill, and admin restoring availability. It also asserts there are no unexpected console/page errors or failed requests (only the deliberate 401 from the bad-password test is allowed), and writes every screenshot in `tests/screenshots/`.
 
-Both suites passed against this workspace's final build (PHP 8.0.30, MySQL/MariaDB from XAMPP, Chrome, fixture picture host): **122 API checks**, and E2E with loaded 180×180 PNG/JPEG avatars.
+Both suites passed against this workspace's final build (PHP 8.0.30, MySQL/MariaDB from XAMPP, Chrome, fixture picture host): **123 API checks**, and E2E with loaded 180×180 PNG/JPEG avatars.
 
 ---
 
@@ -427,9 +466,9 @@ Both suites passed against this workspace's final build (PHP 8.0.30, MySQL/Maria
 - **Money display quirk** — prices carry 3 decimals (`8.245`); the UI rounds with `Number.toFixed(2)` for display, which is why `8.245 × 2` shows `$16.49` while the stored total of a 2-burger line is `16.99` with add-ons. This matches the Figma design; a real till would use integer cents and explicit tax/rounding rules.
 - **Customer verification is external and fail-closed** — customer login and registration make live HTTPS requests to `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` (jpg/jpeg/png/gif/webp/bmp). If that host is down, slow, blocks this machine, or changes its naming scheme, customers cannot sign in or register (staff login, menu and orders already in the database are unaffected). The check proves only that a matching image file exists and is a valid image; it is not proof that the person registering owns that school identity. Anyone who knows an unregistered student's username could claim it with their own password — there is no email/ID ownership step or admin claim-reset workflow.
 - **Customers are username-only** — by design there is no `full_name` or `student_id` for normal customers, so bills, order history, staff queue and admin accounts display the username (no real-name search). Staff roles keep their full names.
-- **Picture cache behaviour** — fetched pictures are stored under `backend/storage/avatars/` (sha256 of lowercase username, extension from the remote file) and served by `/api/avatar.php`; each customer login/register re-fetches from the remote host and refreshes the cached extension. A picture that disappears from the school host later remains in the local cache and is still shown to already-authenticated sessions until cache cleanup; `avatar.php` returns 404 once both the cache and remote copy are missing. Remote picture changes take effect on the next customer login.
+- **Picture loading and caching** — `/api/avatar.php` answers `302` to `https://mukschool.com/ckstudent/fileupload/<username>.<ext>` with `Cache-Control: public, max-age=86400`; picture bytes never pass through the backend. The browser loads the picture from the school host and caches it there (the school host sends its own `Cache-Control`). Login/register only probe the first 64 bytes to prove the file is a real image; the Workers build remembers the resolved extension for 24 h in the Cache API. If a picture disappears later, the browser may still show its cached copy until that cache expires; the next login/register check rejects the username (or accepts a new extension).
 - **Test/demo pictures are fixtures** — `sophia`, `liam` and `smoke_student` exist only when the mock picture host (`tests/fixtures/pictures/`, `-PictureBase http://127.0.0.1:8090/`) is used. They are not real mukschool.com records.
-- **Staff dev credentials** are intentionally simple and public (`ravi / employee123`, `admin / admin123`); customer passwords are chosen at registration. Replace staff credentials before any real deployment.
+- **Staff dev credentials** are intentionally simple and public (`ravi / employee123`, `sumintra / sumintrakraisin`); customer passwords are chosen at registration. Replace staff credentials before any real deployment.
 
 ### Good next steps
 
@@ -439,7 +478,7 @@ Both suites passed against this workspace's final build (PHP 8.0.30, MySQL/Maria
 4. Integer-cent money handling with configurable locale/currency.
 5. Rate limiting, lockout, password reset, HTTPS-only cookies, audit trail.
 6. Configurable "today" timezone per canteen and CSV sales export.
-7. Customer identity ownership proof (school email/OTP or admin claim queue) and remote-picture cache refresh/cleanup policy.
+7. Customer identity ownership proof (school email/OTP or admin claim queue) and a refresh policy for changed school pictures held in browser caches.
 
 ---
 

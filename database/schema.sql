@@ -139,8 +139,8 @@ CREATE TABLE `bills` (
 -- ---------------------------------------------------------------------------
 -- Seed data
 -- Demo staff logins:
---   employee  ravi   / employee123   (full name: Ravi Kumar)
---   admin     admin  / admin123      (full name: Canteen Administrator)
+--   employee  ravi      / employee123
+--   admin     sumintra  / sumintrakraisin
 --
 -- Customers are NOT seeded: registering or signing in as a customer checks for
 -- a real student picture at mukschool.com/ckstudent/fileupload/<username>.<ext>
@@ -151,17 +151,20 @@ INSERT INTO `employees` (`username`, `password_hash`, `full_name`) VALUES
   ('ravi', '$2y$10$1xxppYTI8YWoErRuKBnZ9uCuYAY.RO/rtzT7OssSDY0iCsullLroC', 'Ravi Kumar');
 
 INSERT INTO `admins` (`username`, `password_hash`, `full_name`) VALUES
-  ('admin', '$2y$10$qgM9uRlo/3l8CFX/3JVGbubihNvvwGUj1zFyWyUVe2A0PEYITqMlG', 'Canteen Administrator');
+  ('sumintra', '$2y$10$YznrDPQ7rftTP0TUizUzLOreJN9uN886qJB/vXlYhgkZ7HzRIjxje', 'Sumintra');
 
+-- Start page shops: 10 stalls, including 2 drinks, 2 snacks and 1 fruit.
 INSERT INTO `menu_items` (`id`, `name`, `price`, `image`, `is_available`, `sort_order`) VALUES
-  ('burger',     'Cheeseburger Wendy''s Burger', 8.245, '/figma/burger.png',      1, 1),
-  ('fries',      'Crispy French Fries',          3.500, '/figma/fries.png',       1, 2),
-  ('coleslaw',   'Coleslaw',                     2.900, '/figma/coleslaw.png',    1, 3),
-  ('salad',      'Garden Salad',                 4.200, '/figma/salad.png',       1, 4),
-  ('onion',      'Onion Rings',                  3.800, '/figma/onion-rings.png', 1, 5),
-  ('mozzarella', 'Mozzarella Sticks',            4.600, '/figma/mozzarella.png',  1, 6),
-  ('cheese',     'Cheese Bites',                 3.200, '/figma/cheese.png',      1, 7),
-  ('bacons',     'Bacon Bites',                  4.800, '/figma/bacons.png',      1, 8);
+  ('sip-station',   'Sip Station',    2.500, '/figma/shops/sip-station.svg',   1, 1),
+  ('bubble-bay',    'Bubble Bay',     4.500, '/figma/shops/bubble-bay.svg',    1, 2),
+  ('crunch-corner', 'Crunch Corner',  3.000, '/figma/shops/crunch-corner.svg', 1, 3),
+  ('snack-shack',   'Snack Shack',    3.500, '/figma/shops/snack-shack.svg',   1, 4),
+  ('fresh-fruit',   'Fresh Fruit Bar', 2.000, '/figma/shops/fresh-fruit.svg',  1, 5),
+  ('burger-hub',    'Burger Hub',     8.245, '/figma/shops/burger-hub.svg',    1, 6),
+  ('noodle-nest',   'Noodle Nest',    6.500, '/figma/shops/noodle-nest.svg',   1, 7),
+  ('rice-bowl',     'Rice Bowl',      5.500, '/figma/shops/rice-bowl.svg',     1, 8),
+  ('sweet-spoon',   'Sweet Spoon',    3.250, '/figma/shops/sweet-spoon.svg',   1, 9),
+  ('bakery-basket', 'Bakery Basket',  2.750, '/figma/shops/bakery-basket.svg', 1, 10);
 
 INSERT INTO `addons` (`id`, `name`, `price`, `kind`, `is_available`, `sort_order`) VALUES
   ('tomato',      'Tomato',     0.50, 'topping', 1, 1),

@@ -1,10 +1,10 @@
 <?php
 /**
- * Serve the student picture fetched from the school picture server.
+ * Send the browser to the student picture on the school picture server.
  * GET /api/avatar.php?username=<username>
  *
- * The image comes from the local cache filled by login/register verification;
- * if the cache is missing, the stored remote extension is fetched again.
+ * The picture bytes never pass through PHP. The 302 can be cached by the
+ * browser, and the browser caches the school image itself so it loads fast.
  */
 declare(strict_types=1);
 require __DIR__ . '/../../src/bootstrap.php';
@@ -27,17 +27,6 @@ if ($ext === '') {
     throw new ApiException('Picture not found.', 404);
 }
 
-$picture = student_picture_cache_load($username, $ext);
-if ($picture === null) {
-    $picture = student_picture_fetch_remote($username, [$ext]);
-    if ($picture === null) {
-        throw new ApiException('Picture not found.', 404);
-    }
-    student_picture_cache_store($username, $picture);
-}
-
-header('Content-Type: ' . $picture['mime']);
-header('Content-Length: ' . strlen($picture['bytes']));
-header('Cache-Control: private, max-age=300');
-header('X-Content-Type-Options: nosniff');
-echo $picture['bytes'];
+header('Cache-Control: public, max-age=86400');
+header('Location: ' . student_picture_url($username, $ext), true, 302);
+exit;

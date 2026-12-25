@@ -1,0 +1,19 @@
+{
+  "name": "smart-canteen-workers",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix frontend ci --no-audit --no-fund && npm --prefix frontend run build",
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "db:local": "wrangler d1 execute smart-canteen-db --local --file=database/d1_schema.sql",
+    "db:remote": "wrangler d1 execute smart-canteen-db --remote --file=database/d1_schema.sql",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc -p tsconfig.worker.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.0.0"
+  }
+}

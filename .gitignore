@@ -1,6 +1,12 @@
 # Dependencies / build artifacts
+node_modules/
 frontend/node_modules/
 frontend/dist/
+.wrangler/
+.dev.vars
+.dev.vars.*
+bun.lock
+frontend/bun.lock
 
 # Bundled portable Node + upstream reference clones (kept in the workspace, not source)
 tools/

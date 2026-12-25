@@ -8,6 +8,7 @@ import {
   type User,
 } from "./api";
 import ThemeToggle, { type Theme } from "./components/ThemeToggle";
+import Toast, { type ToastKind } from "./components/Toast";
 import {
   EMPTY_BOOK,
   buildPriceBook,
@@ -27,8 +28,9 @@ import Profile from "./screens/Profile";
 import Search from "./screens/Search";
 import StaffPortal from "./screens/StaffPortal";
 
-type CustomerScreen = "login" | "home" | "search" | "product" | "payment" | "popup" | "profile";
+type CustomerScreen = "login" | "home" | "search" | "product" | "payment" | "profile";
 type CatalogState = "idle" | "loading" | "ready" | "error";
+type OrderPopupState = { phase: "loading" | "success" | "error"; error?: string };
 
 const KEY_CART = "sc2_cart";
 const KEY_THEME = "sc2_theme";
@@ -61,7 +63,6 @@ function displayAddons(catalog: Catalog, kind: "topping" | "side"): DisplayAddon
 function useStageFit() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [u, setU] = useState(1);
-  const [landscape, setLandscape] = useState(false);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -78,15 +79,9 @@ function useStageFit() {
       const vw = (el.clientWidth || window.innerWidth) - pl - pr;
       const vh = (el.clientHeight || window.innerHeight) - pt - pb;
       if (vw <= 0 || vh <= 0) return;
-      // Landscape on any device (phones, tablets, PCs): rotate the portrait
-      // frame so it fills the viewport instead of shrinking to a tiny strip.
-      const isLandscape = vw > vh;
-      setLandscape(isLandscape);
-      if (isLandscape) {
-        setU(Math.min(vw / DESIGN_H, vh / DESIGN_W));
-      } else {
-        setU(Math.min(vw / DESIGN_W, vh / DESIGN_H));
-      }
+      // Keep the frame upright on every screen (PC, tablet, phone) and fit it
+      // inside the viewport. Rotating the frame made PC text sideways.
+      setU(Math.min(vw / DESIGN_W, vh / DESIGN_H));
     };
 
     apply();
@@ -101,11 +96,11 @@ function useStageFit() {
     };
   }, []);
 
-  return { stageRef, u, landscape };
+  return { stageRef, u };
 }
 
 export default function App() {
-  const { stageRef, u, landscape } = useStageFit();
+  const { stageRef, u } = useStageFit();
 
   // ---------- theme ----------
   const [theme, setTheme] = useState<Theme>(() => {
@@ -160,7 +155,8 @@ export default function App() {
   const [productId, setProductId] = useState("burger");
   const [draftQty, setDraftQty] = useState(1);
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
-  const [submitting, setSubmitting] = useState(false);
+  const [orderPopup, setOrderPopup] = useState<OrderPopupState | null>(null);
+  const submitting = orderPopup?.phase === "loading";
   const [orderError, setOrderError] = useState("");
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
   const [loginNotice, setLoginNotice] = useState("");
@@ -250,15 +246,15 @@ export default function App() {
   }, [screen, catalog, activeItem]);
 
   // ---------- toast ----------
-  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; kind: ToastKind; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const showToast = useCallback((text: string) => {
-    setToast({ id: Date.now(), text });
+  const showToast = useCallback((text: string, kind: ToastKind = "success") => {
+    setToast({ id: Date.now(), kind, text });
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => {
       setToast(null);
       toastTimer.current = null;
-    }, 2200);
+    }, 3200);
   }, []);
   useEffect(
     () => () => {
@@ -281,7 +277,7 @@ export default function App() {
     setLoginNotice("");
     setOrderError("");
     setLastOrder(null);
-    setSubmitting(false);
+    setOrderPopup(null);
     setDraftQty(1);
     setDraftAddons([]);
     setCatalog(null);
@@ -293,16 +289,9 @@ export default function App() {
   }, []);
 
   const handleLogin = useCallback(
-    async (username: string, password: string) => {
-      const result = await api.login("customer", username, password);
-      enterCustomerApp(result.user);
-    },
-    [enterCustomerApp],
-  );
-
-  const handleRegister = useCallback(
-    async (username: string, password: string) => {
-      const result = await api.register(username, password);
+    async (username: string) => {
+      // Students sign in with only their student number (no password).
+      const result = await api.login("customer", username);
       enterCustomerApp(result.user);
     },
     [enterCustomerApp],
@@ -315,7 +304,7 @@ export default function App() {
       setLoginNotice("");
       setOrderError("");
       setLastOrder(null);
-      setSubmitting(false);
+      setOrderPopup(null);
       setCatalog(null);
       setCatalogState("idle");
       setCatalogError("");
@@ -341,7 +330,7 @@ export default function App() {
     setScreen("login");
     setLastOrder(null);
     setOrderError("");
-    setSubmitting(false);
+    setOrderPopup(null);
     setLoginNotice("");
   }, []);
 
@@ -355,7 +344,7 @@ export default function App() {
     setScreen("login");
     setLastOrder(null);
     setOrderError("");
-    setSubmitting(false);
+    setOrderPopup(null);
     setLoginNotice("Your session expired. Please sign in again.");
   }, []);
 
@@ -418,7 +407,8 @@ export default function App() {
 
   const submitOrder = useCallback(async () => {
     if (submitting || cart.length === 0) return;
-    setSubmitting(true);
+    // The popup opens at once with the DashRing loading animation.
+    setOrderPopup({ phase: "loading" });
     setOrderError("");
     try {
       const draft = cart.map((line) => ({
@@ -428,13 +418,16 @@ export default function App() {
       }));
       const result = await api.createOrder(draft);
       setLastOrder(result.order);
-      setScreen("popup");
+      setOrderPopup({ phase: "success" });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         handleSessionExpired();
         return;
       }
-      setOrderError(errorMessage(err));
+      const message = errorMessage(err);
+      setOrderError(message);
+      // The ring turns into an X, then the popup shows this message.
+      setOrderPopup({ phase: "error", error: message });
 
       // A sold-out / unavailable line was rejected by the server: refresh the
       // catalog and reconcile the cart so the customer can retry cleanly.
@@ -448,8 +441,6 @@ export default function App() {
           /* keep the original checkout error visible */
         }
       }
-    } finally {
-      setSubmitting(false);
     }
   }, [cart, submitting, handleSessionExpired]);
 
@@ -457,6 +448,7 @@ export default function App() {
     setCart([]);
     setLastOrder(null);
     setOrderError("");
+    setOrderPopup(null);
     setScreen("home");
   }, []);
 
@@ -470,7 +462,7 @@ export default function App() {
   // ---------- boot / connection error screen ----------
   if (!authChecked || bootError) {
     return (
-      <div ref={stageRef} className={"stage tone-green" + (landscape ? " is-landscape" : "")} style={{ "--u": u } as CSSProperties}>
+      <div ref={stageRef} className="stage tone-green" style={{ "--u": u } as CSSProperties}>
         <div className="col">
           <div className="screen gradient-screen boot-screen">
             <div className="boot-card" role={bootError ? "alert" : "status"}>
@@ -494,11 +486,13 @@ export default function App() {
                   </button>
                 </>
               ) : (
-                <>
-                  <span className="spinner light" aria-hidden="true" />
-                  <h1>Smart Canteen</h1>
-                  <p>Opening the canteen…</p>
-                </>
+                <div className="boot-skeleton" role="status" aria-live="polite">
+                  <span className="skeleton sk-boot-brand" />
+                  <span className="skeleton sk-boot-sub" />
+                  <span className="skeleton sk-boot-field" />
+                  <span className="skeleton sk-boot-btn" />
+                  <span className="sr-only">Opening the canteen…</span>
+                </div>
               )}
             </div>
           </div>
@@ -526,14 +520,10 @@ export default function App() {
   const tone = screen === "login" || screen === "profile" ? "green" : "white";
 
   return (
-    <div ref={stageRef} className={`stage tone-${tone}` + (landscape ? " is-landscape" : "")} style={{ "--u": u } as CSSProperties}>
+    <div ref={stageRef} className={`stage tone-${tone}`} style={{ "--u": u } as CSSProperties}>
       <div className="col">
         {screen === "login" && (
-          <Login
-            notice={loginNotice}
-            onLogin={handleLogin}
-            onRegister={handleRegister}
-          />
+          <Login notice={loginNotice} onLogin={handleLogin} />
         )}
 
         {screen === "home" && user?.role === "customer" && (
@@ -555,7 +545,12 @@ export default function App() {
         )}
 
         {screen === "search" && user?.role === "customer" && (
-          <Search items={catalog?.items ?? []} onBack={() => setScreen("home")} onOpenProduct={openProduct} />
+          <Search
+            items={catalog?.items ?? []}
+            loading={catalogState === "loading" || catalogState === "idle"}
+            onBack={() => setScreen("home")}
+            onOpenProduct={openProduct}
+          />
         )}
 
         {screen === "product" && user?.role === "customer" && activeItem && (
@@ -572,7 +567,7 @@ export default function App() {
           />
         )}
 
-        {(screen === "payment" || screen === "popup") && user?.role === "customer" && (
+        {screen === "payment" && user?.role === "customer" && (
           <Payment
             cart={cart}
             book={book}
@@ -590,7 +585,15 @@ export default function App() {
           />
         )}
 
-        {screen === "popup" && lastOrder && <Popup order={lastOrder} onGoBack={goBackHome} />}
+        {screen === "payment" && user?.role === "customer" && orderPopup && (
+          <Popup
+            phase={orderPopup.phase}
+            order={lastOrder}
+            error={orderPopup.error ?? orderError}
+            onGoBack={goBackHome}
+            onClose={() => setOrderPopup(null)}
+          />
+        )}
 
         {screen === "profile" && user?.role === "customer" && (
           <Profile
@@ -601,23 +604,7 @@ export default function App() {
           />
         )}
 
-        {toast && (
-          <div className="toast" key={toast.id} role="status" aria-live="polite">
-            <span className="toast-check" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="12" height="12">
-                <path
-                  d="M5 12.5l4.2 4.2L19 7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-            <span className="toast-text">{toast.text}</span>
-          </div>
-        )}
+        {toast && <Toast key={toast.id} kind={toast.kind} text={toast.text} />}
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>

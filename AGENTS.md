@@ -2,24 +2,61 @@
 
 ## Project overview
 
-Smart Canteen is a canteen ordering app with two parts:
+Smart Canteen is a canteen ordering app with one React frontend and two
+interchangeable backends that expose the same `/api/*.php` JSON API:
 
-- `frontend/` — React 18 + TypeScript + Vite SPA. Mobile-first 430×932 Figma frame, light/dark theme, customer flow and staff portal (`#staff`).
-- `backend/` — PHP 8 JSON API + serves the built SPA from `backend/public`.
-- `database/schema.sql` — MySQL schema + seed data.
-- One origin serves both UI and `/api`; cookie sessions, CSRF token in `X-CSRF-Token`.
+- `frontend/` — React 18 + TypeScript + Vite SPA. Mobile-first 430×932 Figma
+  frame, light/dark theme, customer flow and staff portal (`#staff`).
+- `worker/` — **Cloudflare Workers backend (the hosting target)**. TypeScript
+  Worker + D1 (SQLite) + Web Crypto. Static files come from `frontend/dist`
+  through the `ASSETS` binding (`wrangler.jsonc`).
+- `backend/` — PHP 8 + MySQL backend (kept for the local XAMPP flow).
+- `database/d1_schema.sql` — D1 schema + seed (Workers).
+- `database/schema.sql` — MySQL schema + seed (PHP).
+- One origin serves both UI and `/api`; cookie sessions (`CANTEEN_SESSID`),
+  CSRF token in `X-CSRF-Token`.
 
 ## Run and build
 
-- Start everything: `scripts/start.cmd` (builds frontend, imports schema, starts PHP on :8080).
-- Build frontend only: `cd frontend && npm run build` (output copied to `backend/public` by `scripts/build.ps1`).
-- Dev mode: PHP on :8000 + Vite on :5173 (Vite proxies `/api`).
-- Tests: see README section 10. API smoke (`tests/api_smoke.py`), browser E2E (`tests/e2e.py`), mock picture host (`tests/mock_picture_server.py`).
+Bun lives at `$FREEBUFF_BUN` in this desktop environment.
+
+- Install deps: `bun install` in the repo root and in `frontend/`.
+- Build frontend: `bun run build` (runs `tsc -b && vite build` -> `frontend/dist`).
+- Typecheck Worker: `bun run typecheck` (`tsc -p tsconfig.worker.json`).
+- Local Workers dev: `bun run db:local` then
+  `bun run dev` (wrangler dev on http://127.0.0.1:8787, local D1 in `.wrangler/`).
+  Add `-- --var STUDENT_PICTURE_BASE:http://127.0.0.1:8090/` to use the fixture
+  picture host (`tests/mock_picture_server.py`).
+
+## Deploy to Cloudflare Workers
+
+1. `bunx wrangler login` (or set `CLOUDFLARE_API_TOKEN`). Wrangler must be
+   authenticated; `wrangler whoami` confirms it.
+2. First time only: `bunx wrangler d1 create smart-canteen-db` and put the
+   printed `database_id` into `wrangler.jsonc` (it is already set for the
+   `smart-canteen` Worker).
+3. Import the schema into the remote D1 (drops and recreates every table):
+   `bun run db:remote`.
+4. Deploy: `bun run deploy` (= build + `wrangler deploy`). This uploads
+   `worker/index.ts` and `frontend/dist`.
+5. Check the result: `GET https://smart-canteen.mukschool.workers.dev/api/menu.php`
+   returns the catalog JSON.
+
+`wrangler deploy --dry-run` shows the bundle and bindings without uploading.
 
 ## Key files
 
-- `frontend/src/App.tsx` — routing, auth state, theme, stage fit.
-- `frontend/src/screens/Login.tsx` — customer login/register (no staff portal button).
+- `wrangler.jsonc` — Worker name, `main: worker/index.ts`, D1 binding `DB`
+  (`smart-canteen-db`), `ASSETS` -> `./frontend/dist`, `STUDENT_PICTURE_BASE` var.
+- `worker/index.ts` — all API routes (auth, avatar, menu, orders, admin).
+- `worker/session.ts`, `worker/http.ts`, `worker/orders.ts`,
+  `worker/pictures.ts`, `worker/password.ts`, `worker/types.ts`.
+- `database/d1_schema.sql` — drops/creates/seeds `admins`, `employees`,
+  `customers`, `menu_items`, `addons`, `orders`, `order_items`, `bills`,
+  `sessions`; 10 shops + 12 add-ons + 2 staff accounts.
+- `frontend/src/App.tsx` — routing, auth state, theme, stage fit (landscape).
+- `frontend/src/screens/Login.tsx` — customer login (student number only, no
+  staff portal button).
 - `frontend/src/screens/StaffPortal.tsx` — employee queue + admin dashboard.
 - `frontend/src/components/glass/*` — Liquid Glass components from freedesignmd.
 - `frontend/src/styles.css`, `extras.css` — styling.
@@ -30,13 +67,24 @@ Smart Canteen is a canteen ordering app with two parts:
 - TypeScript strict, no unused locals/params.
 - Use relative imports within `frontend/src`.
 - Dev servers bind to 127.0.0.1, never 0.0.0.0.
-- Keep the 430×932 frame and contain-fit scaling; landscape viewports (phones, tablets, PCs) rotate the frame.
-- Theme changes must update `meta[name="theme-color"]`, `color-scheme`, and root background (Safari fix).
-- Do not reintroduce the staff/admin portal button on the login page; staff access is via `#staff`.
+- Keep the 430×932 frame upright and contain-fit on every screen (PC, tablet, phone). Do not rotate the frame
+  sideways; on tablets/PCs a window that is taller than wide shows the OrientationLock notice instead.
+- Theme changes must update `meta[name="theme-color"]`, `color-scheme`, and root
+  background (Safari fix).
+- Do not reintroduce the staff/admin portal button on the login page; staff
+  access is via `#staff`.
+- Keep the PHP and Worker APIs in sync when an endpoint changes; the SPA only
+  talks to `/api/*.php` on the same origin.
 
 ## Notes for AI agents
 
 - Staff portal is reachable by hash `#staff`, not by a login-page button.
-- Customer usernames are verified against the school picture host before account access.
+- Customer usernames are student numbers verified against the school picture
+  host (`https://mukschool.com/ckstudent/fileupload/<username>.<ext>`) before
+  account access; there is no customer password.
+- Staff accounts use username + password; D1 stores PBKDF2-SHA256 hashes
+  (`ravi / employee123`, `sumintra / sumintrakraisin` are seed logins).
 - Money uses 3 decimals in DB, displayed with 2 decimals.
-- Run `npm run build` (tsc + vite) after frontend changes.
+- Run `bun run typecheck` and `bun run build` after changes.
+- Known open gaps: no shop detail page (a shop tile opens its product screen
+  directly) and side/topping add-ons are not filtered per shop.

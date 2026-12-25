@@ -81,8 +81,12 @@ class Api:
     def me(self):
         return self._raw("GET", "/api/auth/me.php")
 
-    def login(self, role: str, username: str, password: str):
-        return self.post("/api/auth/login.php", {"role": role, "username": username, "password": password})
+    def login(self, role: str, username: str, password: str | None = None):
+        # Students send only their student number; staff also send a password.
+        body: dict[str, Any] = {"role": role, "username": username}
+        if password is not None:
+            body["password"] = password
+        return self.post("/api/auth/login.php", body)
 
 
 def mysql_scalar(sql: str) -> str | None:
@@ -144,45 +148,52 @@ def main() -> int:
     cust.me()
     stamp = str(int(time.time()))[-7:]
     username = "smoke_student"
-    password = "smoke-pass-123"
-    res = cust.post("/api/auth/register.php", {"username": username, "password": password})
-    check(res.status_code == 201, "register with a real school username -> 201", res.text[:160])
+    # Students have only a student number (username) — no password is sent or stored.
+    res = cust.post("/api/auth/register.php", {"username": username})
+    check(res.status_code == 201, "register with a real student number -> 201", res.text[:160])
     user = res.json()["user"]
     check(user["username"] == username and user["name"] == username and user["role"] == "customer", "customer has username only (name = username)")
     check(set(user) == {"id", "role", "username", "name", "avatar"}, "user exposes only id/role/username/name/avatar", sorted(user))
     check(user["avatar"] == f"/api/avatar.php?username={username}", "user carries the fetched-picture avatar URL", user["avatar"])
+    res = requests.get(BASE + user["avatar"], allow_redirects=False, timeout=15)
+    picture_base = os.environ.get("STUDENT_PICTURE_BASE", "http://127.0.0.1:8090/").rstrip("/") + "/"
+    check(
+        res.status_code == 302
+        and res.headers.get("Location") == f"{picture_base}{username}.png"
+        and "public" in res.headers.get("Cache-Control", ""),
+        "avatar endpoint redirects to the school picture URL (cacheable)",
+        f"{res.status_code} {res.headers.get('Location')} {res.headers.get('Cache-Control')}",
+    )
     res = cust.get(user["avatar"])
     fixture = (FIXTURES / f"{username}.png").read_bytes()
-    check(res.status_code == 200 and res.headers.get("Content-Type") == "image/png" and res.content == fixture, "avatar endpoint serves the fetched PNG bytes")
+    check(res.status_code == 200 and res.headers.get("Content-Type") == "image/png" and res.content == fixture, "followed avatar URL serves the school PNG picture")
     check(anon.get("/api/avatar.php?username=ghost_student").status_code == 404, "avatar for a non-real username -> 404")
     check(anon.get("/api/avatar.php?username=../ravi").status_code == 404, "avatar path-traversal username -> 404")
 
     other = Api()
     other.me()
-    res = other.post("/api/auth/register.php", {"username": username, "password": password})
+    res = other.post("/api/auth/register.php", {"username": username})
     check(res.status_code == 409, "duplicate username -> 409", res.status_code)
-    res = other.post("/api/auth/register.php", {"username": "sophia", "password": "short"})
-    check(res.status_code == 422 and "Password" in res.json()["error"], "short password -> 422", res.status_code)
-    res = other.post("/api/auth/register.php", {"username": "bad name!", "password": "long-enough-1"})
+    res = other.post("/api/auth/register.php", {"username": "bad name!"})
     check(res.status_code == 422, "invalid username -> 422", res.status_code)
+    res = other.post("/api/auth/register.php", {"username": "ab"})
+    check(res.status_code == 422, "too-short student number -> 422", res.status_code)
     ghost = "ghost_" + stamp
-    res = other.post("/api/auth/register.php", {"username": ghost, "password": "long-enough-1"})
-    check(res.status_code == 422 and "school student records" in res.json()["error"], "register username with no school picture -> 422", res.text[:140])
-    res = other.login("customer", ghost, "long-enough-1")
-    check(res.status_code == 401 and "school student records" in res.json()["error"], "login username with no school picture -> 401", res.text[:140])
-    res = other.login("customer", username, "wrong-password")
-    check(res.status_code == 401 and res.json()["error"] == "Invalid username or password.", "wrong password for a real username -> 401", res.text[:140])
+    res = other.post("/api/auth/register.php", {"username": ghost})
+    check(res.status_code == 422 and "school student records" in res.json()["error"], "register student number with no school picture -> 422", res.text[:140])
+    res = other.login("customer", ghost)
+    check(res.status_code == 401 and "school student records" in res.json()["error"], "login student number with no school picture -> 401", res.text[:140])
     ghost_count = mysql_scalar(f"SELECT COUNT(*) FROM customers WHERE username = '{ghost}'")
-    check(ghost_count in (None, "0"), "rejected username is not stored", ghost_count)
-    res = other.login("customer", username, password)
-    check(res.status_code == 200 and res.json()["user"]["name"] == username, "login as the new account -> 200")
+    check(ghost_count in (None, "0"), "rejected student number is not stored", ghost_count)
+    res = other.login("customer", username)
+    check(res.status_code == 200 and res.json()["user"]["name"] == username, "login with only the student number -> 200")
     check("password" not in res.text.lower() and "hash" not in res.text.lower(), "login response never contains a password/hash")
 
     # Register the two fixture students (PNG + JPG) used by the remaining checks and E2E.
-    for demo_user, demo_pass in [("sophia", "canteen123"), ("liam", "canteen123")]:
+    for demo_user in ["sophia", "liam"]:
         demo = Api()
         demo.me()
-        res = demo.post("/api/auth/register.php", {"username": demo_user, "password": demo_pass})
+        res = demo.post("/api/auth/register.php", {"username": demo_user})
         check(res.status_code == 201 and res.json()["user"]["name"] == demo_user, f"register fixture customer {demo_user} -> 201", res.text[:140])
 
     print("4. Server-side pricing + order creation")
@@ -255,7 +266,7 @@ def main() -> int:
     check(all(o["customerUsername"] == username for o in own), "customer only sees their own orders")
     bystander = Api()
     bystander.me()
-    check(bystander.login("customer", "sophia", "canteen123").status_code == 200, "fixture customer sophia logs in")
+    check(bystander.login("customer", "sophia").status_code == 200, "fixture customer sophia logs in with her student number")
     res = bystander.get("/api/orders/list.php?limit=10")
     check(res.status_code == 200 and all(o["customerUsername"] != username for o in res.json()["orders"]), "another customer cannot see them")
     check(res.json()["orders"] == [], "sophia starts with an empty order history")
@@ -311,7 +322,7 @@ def main() -> int:
     print("9. Admin overview + menu availability")
     admin = Api()
     admin.me()
-    check(admin.login("admin", "admin", "admin123").status_code == 200, "admin logs in")
+    check(admin.login("admin", "sumintra", "sumintrakraisin").status_code == 200, "admin logs in")
     res = admin.get("/api/admin/overview.php")
     overview = res.json()
     check(res.status_code == 200 and set(overview) == {"stats", "users", "menu"}, "overview has stats, users, menu")
@@ -359,14 +370,14 @@ def main() -> int:
     check(cust.get("/api/orders/list.php").status_code == 401, "session is dead after logout")
     check(cust.me().json() == {"user": None}, "me returns null after logout")
     check(cust.token != "", "anonymous session/token re-established by me")
-    res = cust.login("customer", username, "smoke-pass-123")
+    res = cust.login("customer", username)
     check(res.status_code == 200, "login again right after logout succeeds with the new token", res.status_code)
     check(cust.post("/api/auth/logout.php", {}).status_code == 200, "second logout -> 200")
 
     print(f"11. Session switch: staff -> customer on the same client")
-    res = admin.login("admin", "admin", "admin123")
+    res = admin.login("admin", "sumintra", "sumintrakraisin")
     check(res.status_code == 200, "re-login as admin rotates session id + token")
-    res = admin.login("customer", "sophia", "canteen123")
+    res = admin.login("customer", "sophia")
     check(res.status_code == 200 and res.json()["user"]["role"] == "customer", "same browser switches role by logging in again")
     res = admin.get("/api/admin/overview.php")
     check(res.status_code == 403, "old admin rights are gone after switching role")

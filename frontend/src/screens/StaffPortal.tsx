@@ -20,9 +20,17 @@ import {
   type User,
 } from "../api";
 import { money } from "../cart";
+import { HoldToConfirmButton } from "../components/HoldToConfirmButton";
+import FeedbackPopup, { type PopupPhase } from "../components/FeedbackPopup";
 import type { Theme } from "../components/ThemeToggle";
 
 type StaffRole = "employee" | "admin";
+
+type CancelPopup =
+  | { stage: "confirm"; order: Order }
+  | { stage: "loading"; order: Order }
+  | { stage: "success"; order: Order }
+  | { stage: "error"; order: Order; error: string };
 
 type Props = {
   user: User | null;
@@ -94,7 +102,6 @@ function Brand() {
 // Staff sign-in (employee / admin)
 // ---------------------------------------------------------------------------
 function StaffLogin({
-  user,
   theme,
   onToggleTheme,
   onStaffLogin,
@@ -138,19 +145,7 @@ function StaffLogin({
 
       <main className="staff-login-wrap">
         <section className="staff-login-card">
-          <p className="staff-eyebrow">Team access</p>
-          <h1>Run today’s canteen.</h1>
-          <p className="staff-login-lede">
-            Sign in with an employee or admin account. Customer accounts keep using the mobile
-            ordering app.
-          </p>
-
-          {user?.role === "customer" && (
-            <p className="staff-note">
-              You’re signed in as {user.name} (customer). Signing in here switches this browser to
-              the staff account.
-            </p>
-          )}
+          <h1>Staff sign in</h1>
 
           <div className="staff-role-switch" role="tablist" aria-label="Staff role">
             <button
@@ -190,7 +185,7 @@ function StaffLogin({
                 autoCapitalize="none"
                 spellCheck={false}
                 maxLength={50}
-                placeholder={role === "employee" ? "e.g. ravi" : "e.g. admin"}
+                placeholder="Username"
               />
             </label>
             <label className="staff-field">
@@ -214,11 +209,6 @@ function StaffLogin({
               {busy ? "Signing in…" : `Sign in as ${role === "employee" ? "employee" : "admin"}`}
             </button>
           </form>
-
-          <p className="staff-demo">
-            Demo · Employee <strong>ravi / employee123</strong> · Admin{" "}
-            <strong>admin / admin123</strong>
-          </p>
         </section>
       </main>
     </div>
@@ -232,10 +222,12 @@ function OrderCard({
   order,
   updatingId,
   onStatus,
+  onCancel,
 }: {
   order: Order;
   updatingId: number | null;
   onStatus: (orderId: number, status: OrderStatus) => void;
+  onCancel: (order: Order) => void;
 }) {
   const next = NEXT_STATUSES[order.status];
   const primary = next.filter((status) => status !== "cancelled");
@@ -295,7 +287,7 @@ function OrderCard({
             <button
               type="button"
               className="staff-action-btn is-cancel"
-              onClick={() => onStatus(order.id, "cancelled")}
+              onClick={() => onCancel(order)}
               disabled={disabled}
             >
               Cancel
@@ -303,7 +295,7 @@ function OrderCard({
           )}
           {next.length === 0 && (
             <span className="staff-order-closed">
-              {order.status === "completed" ? "Completed — no further action" : "Cancelled"}
+              {order.status === "completed" ? "Completed" : "Cancelled"}
             </span>
           )}
         </div>
@@ -335,6 +327,7 @@ function StaffDashboard({
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [menuBusy, setMenuBusy] = useState<string | null>(null);
   const [menuError, setMenuError] = useState("");
+  const [cancelPopup, setCancelPopup] = useState<CancelPopup | null>(null);
 
   const refreshOrders = useCallback(
     async (silent = false) => {
@@ -394,13 +387,6 @@ function StaffDashboard({
 
   const changeStatus = async (orderId: number, status: OrderStatus) => {
     if (updatingId !== null) return;
-    if (
-      status === "cancelled" &&
-      !window.confirm("Cancel this order? The customer will see it as cancelled.")
-    ) {
-      return;
-    }
-
     setUpdatingId(orderId);
     setActionError("");
     try {
@@ -417,6 +403,27 @@ function StaffDashboard({
       void refreshOrders(true);
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  // Cancel goes through an in-app popup: confirm -> DashRing -> tick or X -> text.
+  const confirmCancel = async (order: Order) => {
+    if (updatingId !== null) return;
+    setCancelPopup({ stage: "loading", order });
+    setActionError("");
+    try {
+      const result = await api.updateOrderStatus(order.id, "cancelled");
+      setOrders((prev) => prev.map((item) => (item.id === order.id ? result.order : item)));
+      setLastUpdated(new Date());
+      void refreshOverview(true);
+      setCancelPopup({ stage: "success", order: result.order });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        await onLogout();
+        return;
+      }
+      setCancelPopup({ stage: "error", order, error: errorMessage(err) });
+      void refreshOrders(true);
     }
   };
 
@@ -483,7 +490,6 @@ function StaffDashboard({
             <span className="staff-user-avatar">{initials(user.name)}</span>
             <div>
               <strong>{user.name}</strong>
-              <span>{admin ? "Administrator" : "Canteen employee"}</span>
             </div>
           </div>
           <button
@@ -498,9 +504,9 @@ function StaffDashboard({
             </span>
           </button>
           <ThemeButton theme={theme} onToggle={onToggleTheme} />
-          <button type="button" className="staff-signout-btn" onClick={() => void onLogout()}>
+          <HoldToConfirmButton className="staff-signout-btn" onConfirm={() => void onLogout()}>
             Sign out
-          </button>
+          </HoldToConfirmButton>
         </div>
       </header>
 
@@ -511,11 +517,6 @@ function StaffDashboard({
             <h1>
               {greeting}, {firstName}.
             </h1>
-            <p>
-              {admin
-                ? "Watch orders, sales and menu availability across the canteen."
-                : "Keep orders moving from the kitchen to the pickup counter."}
-            </p>
           </div>
           <div className="staff-hero-side">
             <span className="staff-role-chip">{admin ? "Admin" : "Employee"}</span>
@@ -549,29 +550,18 @@ function StaffDashboard({
                 <div className="staff-stat">
                   <span className="staff-stat-label">Today’s order value</span>
                   <strong>${money(overview.stats.revenueToday)}</strong>
-                  <span className="staff-stat-sub">
-                    {overview.stats.ordersToday} order{overview.stats.ordersToday === 1 ? "" : "s"}{" "}
-                    placed today
-                  </span>
                 </div>
                 <div className="staff-stat">
                   <span className="staff-stat-label">Total order value</span>
                   <strong>${money(overview.stats.revenueTotal)}</strong>
-                  <span className="staff-stat-sub">All non-cancelled orders</span>
                 </div>
                 <div className="staff-stat">
                   <span className="staff-stat-label">Live queue</span>
                   <strong>{overview.stats.activeOrders}</strong>
-                  <span className="staff-stat-sub">
-                    {overview.stats.pendingOrders} waiting to start
-                  </span>
                 </div>
                 <div className="staff-stat">
                   <span className="staff-stat-label">Customer accounts</span>
                   <strong>{overview.users.counts.customers}</strong>
-                  <span className="staff-stat-sub">
-                    {overview.users.counts.employees + overview.users.counts.admins} staff accounts
-                  </span>
                 </div>
               </div>
             )}
@@ -586,10 +576,7 @@ function StaffDashboard({
                 <h2>Order queue</h2>
               </div>
               <div className="staff-refresh">
-                <span>
-                  {lastUpdated ? `Updated ${formatClock(lastUpdated.toISOString())}` : "Not synced yet"}
-                  {" · "}auto every 8s
-                </span>
+                <span>{lastUpdated ? `Updated ${formatClock(lastUpdated.toISOString())}` : ""}</span>
                 <button
                   type="button"
                   className="staff-secondary-btn"
@@ -643,22 +630,30 @@ function StaffDashboard({
             )}
 
             {ordersLoading && orders.length === 0 ? (
-              <div className="staff-empty">
-                <span className="spinner" aria-hidden="true" />
-                <h3>Loading orders…</h3>
-                <p>Fetching the kitchen queue from the canteen database.</p>
+              <div className="staff-order-list" role="status" aria-live="polite">
+                {[0, 1, 2].map((index) => (
+                  <div className="staff-order staff-order-skeleton" key={index} aria-hidden="true">
+                    <div className="staff-order-head">
+                      <span className="skeleton sk-order-code" />
+                      <span className="skeleton sk-order-badge" />
+                    </div>
+                    <span className="skeleton sk-order-line w-45" />
+                    <span className="skeleton sk-order-line w-80" />
+                    <span className="skeleton sk-order-line w-60" />
+                    <div className="staff-order-foot">
+                      <span className="skeleton sk-order-total" />
+                      <span className="skeleton sk-order-btn" />
+                    </div>
+                  </div>
+                ))}
+                <span className="sr-only">Loading orders…</span>
               </div>
             ) : visibleOrders.length === 0 ? (
               <div className="staff-empty">
                 <div className="staff-empty-mark" aria-hidden="true">
                   ✓
                 </div>
-                <h3>No orders in this view</h3>
-                <p>
-                  {filter === "all"
-                    ? "New customer orders will appear here automatically."
-                    : `There are no ${STATUS_LABEL[filter].toLowerCase()} orders right now.`}
-                </p>
+                <h3>No orders</h3>
               </div>
             ) : (
               <div className="staff-order-list">
@@ -668,6 +663,7 @@ function StaffDashboard({
                     order={order}
                     updatingId={updatingId}
                     onStatus={(orderId, status) => void changeStatus(orderId, status)}
+                    onCancel={(target) => setCancelPopup({ stage: "confirm", order: target })}
                   />
                 ))}
               </div>
@@ -685,9 +681,17 @@ function StaffDashboard({
                 </div>
 
                 {!overview && !overviewError && (
-                  <div className="staff-empty small">
-                    <span className="spinner" aria-hidden="true" />
-                    <p>Loading menu…</p>
+                  <div className="staff-menu-list" role="status" aria-live="polite">
+                    {[0, 1, 2, 3].map((index) => (
+                      <div className="staff-menu-row staff-menu-row-skeleton" key={index} aria-hidden="true">
+                        <span className="skeleton sk-menu-photo" />
+                        <div className="staff-menu-text">
+                          <span className="skeleton sk-menu-name" />
+                          <span className="skeleton sk-menu-sub" />
+                        </div>
+                      </div>
+                    ))}
+                    <span className="sr-only">Loading menu…</span>
                   </div>
                 )}
                 {overviewError && !overview && (
@@ -734,59 +738,75 @@ function StaffDashboard({
                 )}
               </section>
 
-              <section className="staff-panel staff-side-panel">
-                <div className="staff-panel-head compact">
-                  <div>
-                    <p className="staff-eyebrow">People</p>
-                    <h2>Accounts</h2>
-                  </div>
-                </div>
-
-                {overview && (
-                  <div className="staff-accounts">
-                    {overview.users.customers.map((account) => (
-                      <div className="staff-account-row" key={`customer-${account.id}`}>
-                        <span className="staff-account-avatar is-customer">
-                          {initials(account.username)}
-                        </span>
-                        <span className="staff-account-name">
-                          @{account.username}
-                          <small>Student</small>
-                        </span>
-                        <span className="staff-account-meta">
-                          {account.orderCount} order{account.orderCount === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                    ))}
-                    {overview.users.employees.map((account) => (
-                      <div className="staff-account-row" key={`employee-${account.id}`}>
-                        <span className="staff-account-avatar is-employee">
-                          {initials(account.name)}
-                        </span>
-                        <span className="staff-account-name">
-                          {account.name}
-                          <small>@{account.username}</small>
-                        </span>
-                        <span className="staff-account-meta is-role">Employee</span>
-                      </div>
-                    ))}
-                    {overview.users.admins.map((account) => (
-                      <div className="staff-account-row" key={`admin-${account.id}`}>
-                        <span className="staff-account-avatar is-admin">{initials(account.name)}</span>
-                        <span className="staff-account-name">
-                          {account.name}
-                          <small>@{account.username}</small>
-                        </span>
-                        <span className="staff-account-meta is-role">Admin</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </aside>
+                          </aside>
           )}
         </div>
       </main>
+
+      {cancelPopup?.stage === "confirm" && (
+        <div
+          className="screen popup-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="staff-cancel-title"
+        >
+          <div className="popup-card is-confirm">
+            <div className="popup-reveal">
+              <h2 id="staff-cancel-title" className="popup-title">
+                Cancel this order?
+              </h2>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="popup-btn secondary"
+                  onClick={() => setCancelPopup(null)}
+                >
+                  Keep order
+                </button>
+                <button
+                  type="button"
+                  className="popup-btn danger"
+                  onClick={() => void confirmCancel(cancelPopup.order)}
+                >
+                  Cancel order
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cancelPopup && cancelPopup.stage !== "confirm" && (
+        <FeedbackPopup phase={cancelPopup.stage as PopupPhase} labelledBy="staff-cancel-title">
+          {cancelPopup.stage === "success" ? (
+            <>
+              <h2 id="staff-cancel-title" className="popup-title">
+                Order cancelled
+              </h2>
+              <p className="popup-body">
+                <strong className="popup-code">{cancelPopup.order.code}</strong>
+              </p>
+              <button type="button" className="popup-btn" onClick={() => setCancelPopup(null)}>
+                Done
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 id="staff-cancel-title" className="popup-title">
+                Could not cancel
+              </h2>
+              <p className="popup-body" role="alert">
+                {cancelPopup.stage === "error"
+                  ? cancelPopup.error
+                  : "The order could not be cancelled. Please try again."}
+              </p>
+              <button type="button" className="popup-btn" onClick={() => setCancelPopup(null)}>
+                Close
+              </button>
+            </>
+          )}
+        </FeedbackPopup>
+      )}
     </div>
   );
 }

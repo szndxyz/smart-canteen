@@ -66,6 +66,8 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
           <img
             src={user.avatar}
             alt={`${user.username}'s school picture`}
+            decoding="async"
+            referrerPolicy="no-referrer"
             onError={(event) => {
               event.currentTarget.style.display = "none";
             }}
@@ -73,7 +75,7 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
         )}
       </div>
       <h1 className="profile-name">{user.name}</h1>
-      <p className="profile-handle">Student account · @{user.username}</p>
+      <p className="profile-handle">@{user.username}</p>
 
       <div className="profile-orders">
         <div className="profile-orders-head">
@@ -84,9 +86,21 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
         </div>
 
         {loading && orders.length === 0 && (
-          <div className="profile-state">
-            <span className="spinner" aria-hidden="true" />
-            <span>Fetching your orders…</span>
+          <div className="po-skeleton" role="status" aria-live="polite">
+            {[0, 1, 2].map((index) => (
+              <div className="po-card po-card-skeleton" key={index} aria-hidden="true">
+                <div className="po-top">
+                  <span className="skeleton sk-po-code" />
+                  <span className="skeleton sk-po-badge" />
+                </div>
+                <span className="skeleton sk-po-summary" />
+                <div className="po-bottom">
+                  <span className="skeleton sk-po-date" />
+                  <span className="skeleton sk-po-total" />
+                </div>
+              </div>
+            ))}
+            <span className="sr-only">Fetching your orders…</span>
           </div>
         )}
 
@@ -101,7 +115,7 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
 
         {!(loading && orders.length === 0) && !error && orders.length === 0 && (
           <div className="profile-state">
-            <span>No orders yet. Your receipts will appear here.</span>
+            <span>No orders yet.</span>
           </div>
         )}
 

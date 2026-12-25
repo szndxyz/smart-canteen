@@ -1,6 +1,6 @@
-// Typed client for the PHP/MySQL backend.
+// Typed client for the Smart Canteen API (PHP/MySQL or Cloudflare Workers/D1).
 // All requests are same-origin (`/api/...`): Vite proxies them in development and
-// the PHP server serves both the built SPA and the API in the default setup.
+// the deployed server (PHP or the Workers ASSETS binding) serves both the SPA and the API.
 
 export type Role = "customer" | "employee" | "admin";
 
@@ -150,7 +150,7 @@ async function fetchMeRaw(): Promise<{ user: User | null }> {
       cache: "no-store",
     });
   } catch {
-    throw new ApiError("Cannot reach the canteen server. Make sure PHP and MySQL are running.", 0);
+    throw new ApiError("Cannot reach the canteen server. Check your connection and try again.", 0);
   }
   captureToken(response);
   const data = await readJson(response);
@@ -167,7 +167,7 @@ async function readJson(response: Response): Promise<unknown> {
     return JSON.parse(text);
   } catch {
     throw new ApiError(
-      "The server sent an unexpected response. Check that PHP is running and the database is imported.",
+      "The server sent an unexpected response. Please try again in a moment.",
       response.status || 500,
     );
   }
@@ -211,7 +211,7 @@ async function request<T>(path: string, options: RequestOptions = {}, canRetry =
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
-    throw new ApiError("Cannot reach the canteen server. Make sure PHP and MySQL are running.", 0);
+    throw new ApiError("Cannot reach the canteen server. Check your connection and try again.", 0);
   }
 
   captureToken(response);
@@ -238,13 +238,17 @@ async function request<T>(path: string, options: RequestOptions = {}, canRetry =
 export const api = {
   me: (): Promise<{ user: User | null }> => fetchMeRaw(),
 
-  login: (role: Role, username: string, password: string): Promise<{ user: User }> =>
-    request("/auth/login.php", { method: "POST", body: { role, username, password } }),
+  // Students send only `role` + `username` (student number); staff also send `password`.
+  login: (role: Role, username: string, password?: string): Promise<{ user: User }> =>
+    request("/auth/login.php", {
+      method: "POST",
+      body: password === undefined ? { role, username } : { role, username, password },
+    }),
 
-  register: (username: string, password: string): Promise<{ user: User }> =>
+  register: (username: string): Promise<{ user: User }> =>
     request("/auth/register.php", {
       method: "POST",
-      body: { username, password },
+      body: { username },
     }),
 
   logout: async (): Promise<{ ok: boolean }> => {

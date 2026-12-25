@@ -5,6 +5,7 @@ import { fuzzyFilter } from "../fuzzy";
 
 type Props = {
   items: CatalogItem[];
+  loading?: boolean;
   onBack: () => void;
   onOpenProduct: (id: string) => void;
 };
@@ -48,7 +49,7 @@ function Highlight({ text, indices }: { text: string; indices: number[] }) {
 }
 
 // Figma "Searching" — frame 2110:28 (arrow-left 14,76 · glass bar 59,70 353x45 · search icon 71,82)
-export default function Search({ items, onBack, onOpenProduct }: Props) {
+export default function Search({ items, loading = false, onBack, onOpenProduct }: Props) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -96,8 +97,21 @@ export default function Search({ items, onBack, onOpenProduct }: Props) {
       <img className="line6" src="/figma/line6.svg" alt="" />
 
       <div className="search-results">
-        {results.length === 0 ? (
-          <p className="search-empty">No dishes match “{query.trim()}”.</p>
+        {loading ? (
+          <div className="search-skeleton" role="status" aria-live="polite">
+            {[0, 1, 2, 3].map((index) => (
+              <div className="search-row search-row-skeleton" key={index} aria-hidden="true">
+                <span className="skeleton sk-search-photo" />
+                <span className="search-row-text">
+                  <span className="skeleton sk-search-name" />
+                  <span className="skeleton sk-search-price" />
+                </span>
+              </div>
+            ))}
+            <span className="sr-only">Loading today’s menu…</span>
+          </div>
+        ) : results.length === 0 ? (
+          <p className="search-empty">No results.</p>
         ) : (
           results.map(({ item, indices }) => (
             <button

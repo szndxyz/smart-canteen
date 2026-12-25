@@ -176,7 +176,7 @@ try {
 Write-Host ""
 Write-Host "  Customer app : $url"
 Write-Host "  Staff portal : ${url}#staff"
-Write-Host "  Demo logins  : staff ravi / employee123 (employee) - admin / admin123 (admin)"
+Write-Host "  Staff logins : ravi / employee123 (employee) - sumintra / sumintrakraisin (admin)"
 Write-Host "  Customers    : register or sign in with a real school username that has a picture on mukschool.com"
 Write-Host "  Server logs  : logs\php.log (and logs\mysql.log when started here)"
 Write-Host ""

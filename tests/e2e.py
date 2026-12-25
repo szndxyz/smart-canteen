@@ -1,7 +1,7 @@
 """End-to-end browser test for the integrated Smart Canteen app.
 
 Drives the real built SPA (served by PHP at http://127.0.0.1:8080) with Chrome:
-customer registration (username + password, school-picture verified) -> menu ->
+customer sign-in (student number only, school-picture verified) -> menu ->
 product + add-ons -> cart -> order -> profile avatar + history -> staff
 workflow -> admin overview / menu toggle -> second fixture customer sees the
 sold-out state. Screenshots are written to tests/screenshots/.
@@ -45,19 +45,13 @@ def shot(page, name: str) -> None:
     print(f"  screenshot -> tests/screenshots/{name}")
 
 
-def login_customer(page, username: str, password: str) -> None:
+def sign_in_customer(page, username: str) -> None:
+    # Student number only: the school has no passwords, and first sign-in creates
+    # the canteen account automatically. There is no password field and no
+    # separate registration form.
+    expect(page.locator(".login-sub")).to_contain_text("student number")
+    assert page.locator('input[name="password"]').count() == 0, "customer login must not ask for a password"
     page.locator('input[name="username"]').fill(username)
-    page.locator('input[name="password"]').fill(password)
-    page.locator(".login-btn").click()
-    expect(page.locator(".tile").first).to_be_visible(timeout=10_000)
-
-
-def register_customer(page, username: str, password: str) -> None:
-    # Login card: switch to the username-only registration form.
-    page.locator(".login-link").click()
-    expect(page.locator(".login-sub")).to_contain_text("Create")
-    page.locator('input[name="username"]').fill(username)
-    page.locator('input[name="password"]').fill(password)
     page.locator(".login-btn").click()
     expect(page.locator(".tile").first).to_be_visible(timeout=15_000)
 
@@ -135,18 +129,17 @@ def main() -> int:
         expect(page.locator(".login-card")).to_be_visible()
         shot(page, "01-login.png")
 
-        # Wrong password (after the school-picture check passes) shows a real API error
-        page.locator('input[name="username"]').fill("sophia")
-        page.locator('input[name="password"]').fill("wrong-password")
+        # Unknown student number (no school picture) shows a real API error
+        page.locator('input[name="username"]').fill("ghost_student")
         page.locator(".login-btn").click()
         expect(page.locator(".login-message.is-error")).to_be_visible(timeout=10_000)
         print("  bad login ->", page.locator(".login-message").inner_text())
 
-        # Fresh schema: register sophia with only username + password (sophia.png fixture)
-        register_customer(page, "sophia", "canteen123")
+        # Fresh schema: sign in sophia with only her student number (sophia.png fixture)
+        sign_in_customer(page, "sophia")
         expect(page.locator(".name-pill-text")).to_have_text("sophia")
         expect_avatar_loaded(page, ".name-pill-avatar img", "home name-pill picture")
-        print("  registered + signed in as", page.locator(".name-pill-text").inner_text(), "| tiles:", page.locator(".tile").count())
+        print("  signed in as", page.locator(".name-pill-text").inner_text(), "| tiles:", page.locator(".tile").count())
         shot(page, "02-home.png")
 
         # ------------------------------------------------------------------
@@ -251,7 +244,7 @@ def main() -> int:
         # 6. Staff portal: admin overview, complete order, menu toggle
         # ------------------------------------------------------------------
         print("6. Staff portal (admin)")
-        login_staff(page, "admin", "admin", "admin123")
+        login_staff(page, "admin", "sumintra", "sumintrakraisin")
         page.locator(".staff-stat:not(.is-loading)").first.wait_for(timeout=10_000)
         expect(page.locator(".staff-stat.is-loading")).to_have_count(0)
         stats = page.locator(".staff-stat")
@@ -306,8 +299,8 @@ def main() -> int:
         page.locator(".staff-link-btn", has_text="Customer app").click()
         expect(page.locator(".login-card")).to_be_visible(timeout=10_000)
 
-        # Register liam (liam.jpg fixture) through the registration form
-        register_customer(page, "liam", "canteen123")
+        # Sign in liam (liam.jpg fixture) with only his student number
+        sign_in_customer(page, "liam")
         expect(page.locator(".name-pill-text")).to_have_text("liam")
         expect_avatar_loaded(page, ".name-pill-avatar img", "liam home name-pill picture")
         first_tile = page.locator(".tile").first
@@ -324,7 +317,7 @@ def main() -> int:
         # ------------------------------------------------------------------
         print("8. Admin restores menu item")
         page.evaluate("window.location.hash = '#staff'")
-        login_staff(page, "admin", "admin", "admin123")
+        login_staff(page, "admin", "sumintra", "sumintrakraisin")
         row = page.locator(".staff-menu-row", has_text=first_item_name).first
         expect(row).to_have_class(re.compile(r"is-off"))
         row.locator(".staff-toggle").click()
@@ -342,8 +335,8 @@ def main() -> int:
         for line in failed_responses:
             print("  ", line)
 
-    # Expected: one 401 from the deliberate bad-password check and the browser's
-    # console notice for it. Anything else is a real failure.
+    # Expected: one 401 from the deliberate unknown-student-number check and the
+    # browser's console notice for it. Anything else is a real failure.
     expected_failed = len(failed_responses) == 1 and failed_responses[0].startswith("401 POST /api/auth/login.php")
     unexpected_console = [line for line in console_errors if "status of 401" not in line]
     if not expected_failed or unexpected_console or page_errors:
