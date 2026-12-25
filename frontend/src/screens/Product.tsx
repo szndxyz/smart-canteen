@@ -1,4 +1,4 @@
-import type { CatalogItem } from "../api";
+import type { CatalogProduct } from "../api";
 import { money } from "../cart";
 import type { AddonVisual } from "../data";
 
@@ -10,7 +10,7 @@ export type DisplayAddon = {
 };
 
 type Props = {
-  item: CatalogItem;
+  item: CatalogProduct;
   toppings: DisplayAddon[];
   sides: DisplayAddon[];
   qty: number;
@@ -95,7 +95,7 @@ export default function Product({
 }: Props) {
   const selectedAddons = [...toppings, ...sides].filter((a) => addons.includes(a.id));
   const total = item.price * qty + selectedAddons.reduce((sum, a) => sum + a.price, 0);
-  const photoFit = item.id === "burger" ? "cover" : "contain";
+  const photoFit = item.image.includes("burger") ? "cover" : "contain";
 
   return (
     <section className="screen product-screen">
@@ -109,31 +109,39 @@ export default function Product({
       <h1 className="product-title">{item.name}</h1>
       <p className="product-price">${money(item.price)}</p>
 
-      <p className="row-label toppings-label">Toppings</p>
-      <div className="addon-row toppings-row">
-        {toppings.map((a) => (
-          <AddonCard
-            key={a.id}
-            addon={a}
-            kind="topping"
-            selected={addons.includes(a.id)}
-            onToggle={() => onToggleAddon(a.id)}
-          />
-        ))}
-      </div>
+      {toppings.length > 0 && (
+        <>
+          <p className="row-label toppings-label">Toppings</p>
+          <div className="addon-row toppings-row">
+            {toppings.map((a) => (
+              <AddonCard
+                key={a.id}
+                addon={a}
+                kind="topping"
+                selected={addons.includes(a.id)}
+                onToggle={() => onToggleAddon(a.id)}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
-      <p className="row-label sides-label">Side options</p>
-      <div className="addon-row sides-row">
-        {sides.map((a) => (
-          <AddonCard
-            key={a.id}
-            addon={a}
-            kind="side"
-            selected={addons.includes(a.id)}
-            onToggle={() => onToggleAddon(a.id)}
-          />
-        ))}
-      </div>
+      {sides.length > 0 && (
+        <>
+          <p className="row-label sides-label">Side options</p>
+          <div className="addon-row sides-row">
+            {sides.map((a) => (
+              <AddonCard
+                key={a.id}
+                addon={a}
+                kind="side"
+                selected={addons.includes(a.id)}
+                onToggle={() => onToggleAddon(a.id)}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       <img className="line6" src="/figma/line6.svg" alt="" />
 

@@ -380,6 +380,18 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     "SELECT id, name, price, kind, is_available, sort_order FROM addons " +
       "ORDER BY CASE kind WHEN 'topping' THEN 0 ELSE 1 END, sort_order ASC, id ASC",
   ).all<AddonRow>();
+
+  // Which shops each add-on relates to (the product page filters by shop).
+  const linkResult = await ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons")
+    .all<{ shop_id: string; addon_id: string }>();
+  const shopIdsByAddon = new Map<string, string[]>();
+  for (const row of linkResult.results ?? []) {
+    const addonId = String(row.addon_id);
+    const list = shopIdsByAddon.get(addonId) ?? [];
+    list.push(String(row.shop_id));
+    shopIdsByAddon.set(addonId, list);
+  }
+
   const addons = (addonResult.results ?? []).map((row) => ({
     id: String(row.id),
     name: String(row.name),
@@ -387,9 +399,39 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     kind: String(row.kind),
     available: Boolean(row.is_available),
     sortOrder: Number(row.sort_order),
+    shopIds: shopIdsByAddon.get(String(row.id)) ?? [],
   }));
 
-  return jsonResponse(200, { items, addons });
+  // Products sold by each shop; a product is orderable only while both the
+  // product and its shop are available.
+  type ProductRow = {
+    id: string;
+    shop_id: string;
+    name: string;
+    price: number;
+    image: string;
+    is_available: number;
+    sort_order: number;
+    shop_available: number;
+  };
+  const productResult = await ctx.env.DB.prepare(
+    "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
+      "p.image AS image, p.is_available AS is_available, p.sort_order AS sort_order, " +
+      "m.is_available AS shop_available " +
+      "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id " +
+      "ORDER BY m.sort_order ASC, m.id ASC, p.sort_order ASC, p.id ASC",
+  ).all<ProductRow>();
+  const products = (productResult.results ?? []).map((row) => ({
+    id: String(row.id),
+    shopId: String(row.shop_id),
+    name: String(row.name),
+    price: round3(Number(row.price)),
+    image: String(row.image),
+    available: Boolean(row.is_available) && Boolean(row.shop_available),
+    sortOrder: Number(row.sort_order),
+  }));
+
+  return jsonResponse(200, { items, addons, products });
 }
 
 // ---------------------------------------------------------------------------
@@ -420,15 +462,29 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
   }
 
   // Load the authoritative catalog (the browser never supplies prices).
-  const menu = new Map<string, { name: string; price: number; available: boolean }>();
+  // Items are shop products; a product is unavailable when its shop is off.
+  const menu = new Map<
+    string,
+    { name: string; price: number; available: boolean; shopId: string }
+  >();
   const menuResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, is_available FROM menu_items",
-  ).all<{ id: string; name: string; price: number; is_available: number }>();
+    "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
+      "p.is_available AS is_available, m.is_available AS shop_available " +
+      "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id",
+  ).all<{
+    id: string;
+    shop_id: string;
+    name: string;
+    price: number;
+    is_available: number;
+    shop_available: number;
+  }>();
   for (const row of menuResult.results ?? []) {
     menu.set(String(row.id), {
       name: String(row.name),
       price: round3(Number(row.price)),
-      available: Boolean(row.is_available),
+      available: Boolean(row.is_available) && Boolean(row.shop_available),
+      shopId: String(row.shop_id),
     });
   }
 
@@ -442,6 +498,14 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
       price: round3(Number(row.price)),
       available: Boolean(row.is_available),
     });
+  }
+
+  // Only add-ons linked to the product's shop are allowed on that line.
+  const shopAddonResult = await ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons")
+    .all<{ shop_id: string; addon_id: string }>();
+  const allowedAddons = new Set<string>();
+  for (const row of shopAddonResult.results ?? []) {
+    allowedAddons.add(`${row.shop_id}|${row.addon_id}`);
   }
 
   const prepared: PreparedLine[] = [];
@@ -484,6 +548,9 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
       }
       if (seen.has(addonId as string)) continue;
       seen.add(addonId as string);
+      if (!allowedAddons.has(`${item.shopId}|${addonId as string}`)) {
+        throw new ApiError("One of the add-ons is not available for this shop.", 422);
+      }
       if (!addon.available) {
         throw new ApiError(`${addon.name} is currently unavailable.`, 409);
       }

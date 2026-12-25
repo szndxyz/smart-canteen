@@ -52,11 +52,18 @@ Bun lives at `$FREEBUFF_BUN` in this desktop environment.
 - `worker/session.ts`, `worker/http.ts`, `worker/orders.ts`,
   `worker/pictures.ts`, `worker/password.ts`, `worker/types.ts`.
 - `database/d1_schema.sql` — drops/creates/seeds `admins`, `employees`,
-  `customers`, `menu_items`, `addons`, `orders`, `order_items`, `bills`,
-  `sessions`; 10 shops + 12 add-ons + 2 staff accounts.
+  `customers`, `menu_items` (10 shops), `addons` (12), `shop_products` (30),
+  `shop_addons` (per-shop add-ons), `orders`, `order_items`, `bills`, `sessions`.
+- `database/d1_shops_migration.sql` — additive migration (no drops) for a DB
+  that already has data; adds `shop_products` + `shop_addons` and seeds them.
 - `frontend/src/App.tsx` — routing, auth state, theme, stage fit (landscape).
 - `frontend/src/screens/Login.tsx` — customer login (student number only, no
   staff portal button).
+- `frontend/src/screens/Home.tsx` — 10 shop tiles.
+- `frontend/src/screens/Shop.tsx` — shop detail page: lists a shop's products.
+- `frontend/src/screens/Product.tsx` — product page; toppings / side options
+  are filtered to the product's shop.
+- `frontend/src/shops.ts` — shop categories.
 - `frontend/src/screens/StaffPortal.tsx` — employee queue + admin dashboard.
 - `frontend/src/components/glass/*` — Liquid Glass components from freedesignmd.
 - `frontend/src/styles.css`, `extras.css` — styling.
@@ -73,8 +80,13 @@ Bun lives at `$FREEBUFF_BUN` in this desktop environment.
   background (Safari fix).
 - Do not reintroduce the staff/admin portal button on the login page; staff
   access is via `#staff`.
+- `/api/menu.php` returns `items` (shops), `addons` (each with `shopIds`) and
+  `products` (each with `shopId`). Order lines use a product id as `itemId`.
+- `orders/create.php` only accepts add-ons linked to the product's shop in
+  `shop_addons` and rejects products whose shop is sold out.
 - Keep the PHP and Worker APIs in sync when an endpoint changes; the SPA only
-  talks to `/api/*.php` on the same origin.
+  talks to `/api/*.php` on the same origin. The PHP backend has not been ported
+  to the shop-products model yet; the Workers/D1 build is the hosting target.
 
 ## Notes for AI agents
 
@@ -86,5 +98,3 @@ Bun lives at `$FREEBUFF_BUN` in this desktop environment.
   (`ravi / employee123`, `sumintra / sumintrakraisin` are seed logins).
 - Money uses 3 decimals in DB, displayed with 2 decimals.
 - Run `bun run typecheck` and `bun run build` after changes.
-- Known open gaps: no shop detail page (a shop tile opens its product screen
-  directly) and side/topping add-ons are not filtered per shop.

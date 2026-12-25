@@ -2105,6 +2105,80 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   margin-top: 5px;
 }
 
+/* ---------- shop detail page ---------- */
+.shop-back {
+  left: 14px;
+  top: 18px;
+  width: 32px;
+  height: 32px;
+  z-index: 4;
+}
+.shop-back:active {
+  transform: scale(0.92);
+}
+.shop-head {
+  position: absolute;
+  left: 56px;
+  right: 64px;
+  top: 12px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shop-head-photo {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 4px 10px rgba(30, 40, 30, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.shop-head-photo img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.shop-head-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shop-head-name {
+  margin: 0;
+  font: 600 18px/1.2 "Roboto", sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shop-head-category {
+  font: 700 9px/1 "Roboto", sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.shop-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 76px;
+  bottom: 0;
+  padding: 10px 20px 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.shop-list::-webkit-scrollbar {
+  display: none;
+}
+
 /* ---------- orientation lock notice (phone portrait, iPad/PC landscape) ---------- */
 .rotate-lock {
   position: fixed;

@@ -23,6 +23,17 @@ export type CatalogItem = {
   sortOrder: number;
 };
 
+/** A product sold by one shop (the shop detail page lists these). */
+export type CatalogProduct = {
+  id: string;
+  shopId: string;
+  name: string;
+  price: number;
+  image: string;
+  available: boolean;
+  sortOrder: number;
+};
+
 export type CatalogAddon = {
   id: string;
   name: string;
@@ -30,11 +41,16 @@ export type CatalogAddon = {
   kind: "topping" | "side";
   available: boolean;
   sortOrder: number;
+  /** Shops this add-on belongs to. */
+  shopIds?: string[];
 };
 
 export type Catalog = {
+  /** Shops shown as tiles on the start page. */
   items: CatalogItem[];
   addons: CatalogAddon[];
+  /** Products per shop. Optional so older API builds still load. */
+  products?: CatalogProduct[];
 };
 
 export type OrderStatus = "pending" | "preparing" | "ready" | "completed" | "cancelled";

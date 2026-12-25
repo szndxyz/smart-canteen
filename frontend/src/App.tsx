@@ -26,9 +26,11 @@ import Popup from "./screens/Popup";
 import Product, { type DisplayAddon } from "./screens/Product";
 import Profile from "./screens/Profile";
 import Search from "./screens/Search";
+import Shop from "./screens/Shop";
 import StaffPortal from "./screens/StaffPortal";
+import { SHOP_CATEGORIES } from "./shops";
 
-type CustomerScreen = "login" | "home" | "search" | "product" | "payment" | "profile";
+type CustomerScreen = "login" | "home" | "shop" | "search" | "product" | "payment" | "profile";
 type CatalogState = "idle" | "loading" | "ready" | "error";
 type OrderPopupState = { phase: "loading" | "success" | "error"; error?: string };
 
@@ -51,9 +53,11 @@ function readStore<T>(key: string, fallback: T): T {
   }
 }
 
-function displayAddons(catalog: Catalog, kind: "topping" | "side"): DisplayAddon[] {
+function displayAddons(catalog: Catalog, kind: "topping" | "side", shopId: string): DisplayAddon[] {
   return catalog.addons.flatMap((addon) => {
     if (addon.kind !== kind || !addon.available) return [];
+    // Only add-ons that relate to the shop of the product being viewed.
+    if (!(addon.shopIds ?? []).includes(shopId)) return [];
     const visual = ADDON_VISUALS[addon.id];
     if (!visual) return [];
     return [{ id: addon.id, name: addon.name, price: addon.price, visual }];
@@ -152,7 +156,9 @@ export default function App() {
   const [catalogState, setCatalogState] = useState<CatalogState>("idle");
   const [catalogError, setCatalogError] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [productId, setProductId] = useState("burger");
+  const [shopId, setShopId] = useState("");
+  const [productId, setProductId] = useState("");
+  const [productFrom, setProductFrom] = useState<"home" | "shop" | "search">("home");
   const [draftQty, setDraftQty] = useState(1);
   const [draftAddons, setDraftAddons] = useState<string[]>([]);
   const [orderPopup, setOrderPopup] = useState<OrderPopupState | null>(null);
@@ -228,22 +234,38 @@ export default function App() {
   }, [user, screen, catalogState, loadCatalog]);
 
   const book = useMemo(() => (catalog ? buildPriceBook(catalog) : EMPTY_BOOK), [catalog]);
-  const toppings = useMemo(
-    () => (catalog ? displayAddons(catalog, "topping") : []),
-    [catalog],
-  );
-  const sides = useMemo(() => (catalog ? displayAddons(catalog, "side") : []), [catalog]);
+  const products = useMemo(() => catalog?.products ?? [], [catalog]);
 
-  const activeItem = useMemo(
-    () => catalog?.items.find((item) => item.id === productId) ?? null,
-    [catalog, productId],
+  const activeShop = useMemo(
+    () => catalog?.items.find((item) => item.id === shopId) ?? null,
+    [catalog, shopId],
+  );
+  const activeProduct = useMemo(
+    () => products.find((product) => product.id === productId) ?? null,
+    [products, productId],
+  );
+
+  // Toppings and side options are filtered to the product's shop.
+  const toppings = useMemo(
+    () => (catalog && activeProduct ? displayAddons(catalog, "topping", activeProduct.shopId) : []),
+    [catalog, activeProduct],
+  );
+  const sides = useMemo(
+    () => (catalog && activeProduct ? displayAddons(catalog, "side", activeProduct.shopId) : []),
+    [catalog, activeProduct],
   );
 
   useEffect(() => {
-    if (screen === "product" && catalog && !activeItem) {
+    if (screen === "product" && catalog && !activeProduct) {
       setScreen("home");
     }
-  }, [screen, catalog, activeItem]);
+  }, [screen, catalog, activeProduct]);
+
+  useEffect(() => {
+    if (screen === "shop" && catalog && !activeShop) {
+      setScreen("home");
+    }
+  }, [screen, catalog, activeShop]);
 
   // ---------- toast ----------
   const [toast, setToast] = useState<{ id: number; kind: ToastKind; text: string } | null>(null);
@@ -356,30 +378,57 @@ export default function App() {
   }, [user, handleLogout]);
 
   // ---------- cart + navigation ----------
+  const openShop = useCallback(
+    (id: string) => {
+      const shop = catalog?.items.find((candidate) => candidate.id === id);
+      if (!shop || !shop.available) return;
+      setShopId(id);
+      setScreen("shop");
+    },
+    [catalog],
+  );
+
   const openProduct = useCallback(
     (id: string) => {
-      const item = catalog?.items.find((candidate) => candidate.id === id);
-      if (!item || !item.available) return;
+      const product = catalog?.products?.find((candidate) => candidate.id === id);
+      if (!product || !product.available) return;
+      setProductFrom(screen === "shop" || screen === "search" ? screen : "home");
       setProductId(id);
       setDraftQty(1);
       setDraftAddons([]);
       setOrderError("");
       setScreen("product");
     },
-    [catalog],
+    [catalog, screen],
   );
+
+  const backFromProduct = useCallback(() => {
+    if (productFrom === "search") {
+      setScreen("search");
+      return;
+    }
+    if (productFrom === "shop" && activeProduct) {
+      setShopId(activeProduct.shopId);
+      setScreen("shop");
+      return;
+    }
+    setScreen("home");
+  }, [productFrom, activeProduct]);
 
   const toggleAddon = useCallback((id: string) => {
     setDraftAddons((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }, []);
 
   const addToCart = useCallback(() => {
-    if (!activeItem) return;
+    if (!activeProduct) return;
     const cleanAddons: string[] = [];
     for (const id of draftAddons) {
-      if (book.addons[id]?.available && !cleanAddons.includes(id)) cleanAddons.push(id);
+      const addon = book.addons[id];
+      if (!addon || !addon.available) continue;
+      if (!(addon.shopIds ?? []).includes(activeProduct.shopId)) continue;
+      if (!cleanAddons.includes(id)) cleanAddons.push(id);
     }
-    const key = lineKey(activeItem.id, cleanAddons);
+    const key = lineKey(activeProduct.id, cleanAddons);
     setCart((prev) => {
       const existing = prev.find((line) => line.key === key);
       if (existing) {
@@ -387,11 +436,11 @@ export default function App() {
           line.key === key ? { ...line, qty: Math.min(99, line.qty + draftQty) } : line,
         );
       }
-      return [...prev, { key, itemId: activeItem.id, qty: draftQty, addons: cleanAddons }];
+      return [...prev, { key, itemId: activeProduct.id, qty: draftQty, addons: cleanAddons }];
     });
     // Stay on the product screen: the cart is one tap away on Home (FAB).
-    showToast(`${activeItem.name} added to cart`);
-  }, [activeItem, draftAddons, draftQty, book, showToast]);
+    showToast(`${activeProduct.name} added to cart`);
+  }, [activeProduct, draftAddons, draftQty, book, showToast]);
 
   const removeLine = useCallback((key: string) => {
     setCart((prev) => prev.filter((line) => line.key !== key));
@@ -531,11 +580,27 @@ export default function App() {
             user={user}
             cartCount={count}
             items={catalog?.items ?? []}
+            products={products}
             state={catalogState}
             error={catalogError}
             onRetry={() => void loadCatalog()}
             onOpenSearch={() => setScreen("search")}
             onOpenProfile={() => setScreen("profile")}
+            onOpenShop={openShop}
+            onOpenCart={() => {
+              setOrderError("");
+              setScreen("payment");
+            }}
+          />
+        )}
+
+        {screen === "shop" && user?.role === "customer" && activeShop && (
+          <Shop
+            shop={activeShop}
+            category={SHOP_CATEGORIES[activeShop.id]}
+            products={products.filter((product) => product.shopId === activeShop.id)}
+            cartCount={count}
+            onBack={() => setScreen("home")}
             onOpenProduct={openProduct}
             onOpenCart={() => {
               setOrderError("");
@@ -546,21 +611,21 @@ export default function App() {
 
         {screen === "search" && user?.role === "customer" && (
           <Search
-            items={catalog?.items ?? []}
+            products={products}
             loading={catalogState === "loading" || catalogState === "idle"}
             onBack={() => setScreen("home")}
             onOpenProduct={openProduct}
           />
         )}
 
-        {screen === "product" && user?.role === "customer" && activeItem && (
+        {screen === "product" && user?.role === "customer" && activeProduct && (
           <Product
-            item={activeItem}
+            item={activeProduct}
             toppings={toppings}
             sides={sides}
             qty={draftQty}
             addons={draftAddons}
-            onBack={() => setScreen("home")}
+            onBack={backFromProduct}
             onQty={setDraftQty}
             onToggleAddon={toggleAddon}
             onAddToCart={addToCart}

@@ -1,44 +1,36 @@
-import type { CatalogItem, User } from "../api";
+import type { CatalogItem, CatalogProduct, User } from "../api";
 import { money } from "../cart";
+import { SHOP_CATEGORIES } from "../shops";
 
 type Props = {
   user: User;
   cartCount: number;
   items: CatalogItem[];
+  products: CatalogProduct[];
   state: "idle" | "loading" | "ready" | "error";
   error: string;
   onRetry: () => void;
   onOpenSearch: () => void;
   onOpenProfile: () => void;
-  onOpenProduct: (id: string) => void;
+  onOpenShop: (id: string) => void;
   onOpenCart: () => void;
 };
 
 // Figma "Start page" — frame 2105:102.
 // The start page shows 10 shop tiles (2 drinks, 2 snacks, 1 fruit, plus 5 more);
-// names, prices and availability come from GET /api/menu.php.
-const SHOP_CATEGORIES: Record<string, string> = {
-  "sip-station": "Drinks",
-  "bubble-bay": "Drinks",
-  "crunch-corner": "Snacks",
-  "snack-shack": "Snacks",
-  "fresh-fruit": "Fruit",
-  "burger-hub": "Meals",
-  "noodle-nest": "Meals",
-  "rice-bowl": "Meals",
-  "sweet-spoon": "Desserts",
-  "bakery-basket": "Bakery",
-};
+// names and availability come from GET /api/menu.php. Tapping a shop opens its
+// detail page with the products it sells.
 export default function Home({
   user,
   cartCount,
   items,
+  products,
   state,
   error,
   onRetry,
   onOpenSearch,
   onOpenProfile,
-  onOpenProduct,
+  onOpenShop,
   onOpenCart,
 }: Props) {
   const showTiles = state === "ready";
@@ -109,24 +101,26 @@ export default function Home({
         <div className="home-grid">
           {items.slice(0, 10).map((item) => {
             const category = SHOP_CATEGORIES[item.id];
+            const count = products.filter((p) => p.shopId === item.id && p.available).length;
             return (
               <button
                 type="button"
                 key={item.id}
                 className={"tile" + (item.available ? "" : " is-unavailable")}
-                onClick={() => onOpenProduct(item.id)}
+                onClick={() => onOpenShop(item.id)}
                 disabled={!item.available}
                 aria-label={
-                  (item.available
-                    ? `${item.name}, $${money(item.price)}`
-                    : `${item.name}, sold out`) + (category ? `, ${category}` : "")
+                  (item.available ? item.name : `${item.name}, sold out`) +
+                  (category ? `, ${category}` : "")
                 }
               >
                 <span className="tile-photo">
                   <img src={item.image} alt="" />
                 </span>
                 <span className="tile-name">{item.name}</span>
-                <span className="tile-price">${money(item.price)}</span>
+                <span className="tile-price">
+                  {products.length > 0 ? `${count} ${count === 1 ? "item" : "items"}` : `$${money(item.price)}`}
+                </span>
                 {category && <span className="tile-category">{category}</span>}
                 {!item.available && <span className="tile-soldout">Sold out</span>}
               </button>

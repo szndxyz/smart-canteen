@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CatalogItem } from "../api";
+import type { CatalogProduct } from "../api";
 import { money } from "../cart";
 import { fuzzyFilter } from "../fuzzy";
 
 type Props = {
-  items: CatalogItem[];
+  products: CatalogProduct[];
   loading?: boolean;
   onBack: () => void;
   onOpenProduct: (id: string) => void;
@@ -49,7 +49,7 @@ function Highlight({ text, indices }: { text: string; indices: number[] }) {
 }
 
 // Figma "Searching" — frame 2110:28 (arrow-left 14,76 · glass bar 59,70 353x45 · search icon 71,82)
-export default function Search({ items, loading = false, onBack, onOpenProduct }: Props) {
+export default function Search({ products, loading = false, onBack, onOpenProduct }: Props) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -65,7 +65,10 @@ export default function Search({ items, loading = false, onBack, onOpenProduct }
     return () => window.clearTimeout(t);
   }, [focusInput]);
 
-  const results = useMemo(() => fuzzyFilter(query, items, (item) => item.name), [query, items]);
+  const results = useMemo(
+    () => fuzzyFilter(query, products, (product) => product.name),
+    [query, products],
+  );
 
   return (
     <section

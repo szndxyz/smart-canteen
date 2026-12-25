@@ -1,4 +1,4 @@
-import type { Catalog, CatalogAddon, CatalogItem } from "./api";
+import type { Catalog, CatalogAddon, CatalogProduct } from "./api";
 
 export type CartLine = {
   key: string;
@@ -8,7 +8,7 @@ export type CartLine = {
 };
 
 export type PriceBook = {
-  items: Record<string, CatalogItem>;
+  items: Record<string, CatalogProduct>;
   addons: Record<string, CatalogAddon>;
 };
 
@@ -16,7 +16,7 @@ export const EMPTY_BOOK: PriceBook = { items: {}, addons: {} };
 
 export function buildPriceBook(catalog: Catalog): PriceBook {
   return {
-    items: Object.fromEntries(catalog.items.map((item) => [item.id, item])),
+    items: Object.fromEntries((catalog.products ?? []).map((product) => [product.id, product])),
     addons: Object.fromEntries(catalog.addons.map((addon) => [addon.id, addon])),
   };
 }
@@ -54,7 +54,7 @@ export function cartCount(cart: CartLine[]): number {
  * removed or marked sold out, drop unavailable add-ons, merge duplicates.
  */
 export function normalizeCart(cart: CartLine[], catalog: Catalog): CartLine[] {
-  const items = new Map(catalog.items.map((item) => [item.id, item]));
+  const items = new Map((catalog.products ?? []).map((item) => [item.id, item]));
   const addons = new Map(catalog.addons.map((addon) => [addon.id, addon]));
   const merged = new Map<string, CartLine>();
 
@@ -72,6 +72,7 @@ export function normalizeCart(cart: CartLine[], catalog: Catalog): CartLine[] {
       if (typeof id !== "string" || seen.has(id)) continue;
       const addon = addons.get(id);
       if (!addon || !addon.available) continue;
+      if (addon.shopIds && !addon.shopIds.includes(item.shopId)) continue;
       seen.add(id);
       validAddons.push(id);
     }
