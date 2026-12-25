@@ -267,23 +267,14 @@ export default function App() {
     }
   }, [screen, catalog, activeShop]);
 
-  // ---------- toast ----------
+  // ---------- toast (React Bits SwipeToast; it closes itself) ----------
   const [toast, setToast] = useState<{ id: number; kind: ToastKind; text: string } | null>(null);
-  const toastTimer = useRef<number | null>(null);
   const showToast = useCallback((text: string, kind: ToastKind = "success") => {
     setToast({ id: Date.now(), kind, text });
-    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimer.current = null;
-    }, 3200);
   }, []);
-  useEffect(
-    () => () => {
-      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
-    },
-    [],
-  );
+  const dismissToast = useCallback((id: number) => {
+    setToast((current) => (current && current.id === id ? null : current));
+  }, []);
 
   // ---------- auth actions ----------
   const clearStoredCart = () => {
@@ -669,7 +660,14 @@ export default function App() {
           />
         )}
 
-        {toast && <Toast key={toast.id} kind={toast.kind} text={toast.text} />}
+        {toast && (
+          <Toast
+            key={toast.id}
+            kind={toast.kind}
+            text={toast.text}
+            onClose={() => dismissToast(toast.id)}
+          />
+        )}
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>

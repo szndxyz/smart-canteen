@@ -66,6 +66,10 @@ Bun lives at `$FREEBUFF_BUN` in this desktop environment.
 - `frontend/src/shops.ts` — shop categories.
 - `frontend/src/screens/StaffPortal.tsx` — employee queue + admin dashboard.
 - `frontend/src/components/glass/*` — Liquid Glass components from freedesignmd.
+- `frontend/src/components/SwipeToast.jsx` + `SwipeToast.css` — React Bits
+  SwipeToast (needs `motion`, `@hugeicons/react`, `@hugeicons/core-free-icons`);
+  `Toast.tsx` wraps it for app toasts. It closes by swipe down, the close
+  cross, Escape, or when its fuse runs out, then calls `onClose`.
 - `frontend/src/styles.css`, `extras.css` — styling.
 - `frontend/index.html` — viewport, theme-color, initial theme script.
 

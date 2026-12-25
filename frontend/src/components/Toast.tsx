@@ -1,33 +1,42 @@
-import { useEffect, useState } from "react";
-import { DashRing } from "./DashRing";
-import { MorphMark, usePopupReveal, type PopupPhase } from "./FeedbackPopup";
+import SwipeToast from "./SwipeToast";
 
 export type ToastKind = "success" | "error";
 
-/** Short beat of the loading ring before it turns into the tick or the X. */
-const TOAST_RING_MS = 280;
-
-/** Small snackbar popup: ring → tick/X → then the text appears. */
-export default function Toast({ kind, text }: { kind: ToastKind; text: string }) {
-  const [phase, setPhase] = useState<PopupPhase>("loading");
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setPhase(kind), TOAST_RING_MS);
-    return () => window.clearTimeout(timer);
-  }, [kind]);
-
-  const revealed = usePopupReveal(phase);
-
+/**
+ * App toast built on React Bits' SwipeToast.
+ * Swipe down, press Escape, press the close cross, or let the fuse run out.
+ * `onClose` fires after the exit animation; the caller removes the toast then.
+ */
+export default function Toast({
+  kind,
+  text,
+  duration = 3200,
+  onClose,
+}: {
+  kind: ToastKind;
+  text: string;
+  duration?: number;
+  onClose?: (reason: string) => void;
+}) {
+  const isError = kind === "error";
   return (
-    <div className={`toast is-${kind}`} role="status" aria-live="polite">
-      <span className="toast-check" aria-hidden="true">
-        {phase === "loading" ? (
-          <DashRing className="toast-ring" />
-        ) : (
-          <MorphMark ok={phase === "success"} />
-        )}
-      </span>
-      {revealed && <span className="toast-text">{text}</span>}
-    </div>
+    <SwipeToast
+      open
+      onClose={onClose}
+      title={<span className="toast-text">{text}</span>}
+      className={`toast is-${kind}`}
+      background="#1c1c1e"
+      color="#fafafa"
+      fuseColor={isError ? "#ef2a39" : "#34c659"}
+      width={356}
+      radius={14}
+      slideMs={400}
+      settleBounce={0.2}
+      swipeDistance={40}
+      duration={duration}
+      fuse="bottom"
+      pauseOnHover
+      closeButton
+    />
   );
 }
