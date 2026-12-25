@@ -98,8 +98,20 @@ html[data-theme="dark"] {
 html,
 body,
 #root {
-  height: 100%;
+  width: 100%;
+  min-height: 100%;
   margin: 0;
+}
+
+html {
+  min-height: 100%;
+  background-color: var(--bg);
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--bg);
 }
 html,
 body {
@@ -147,8 +159,13 @@ input {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+
   background: var(--bg);
   transition: background-color 0.25s ease;
 }
