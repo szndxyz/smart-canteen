@@ -169,26 +169,20 @@ input {
   background: var(--bg);
   transition: background-color 0.25s ease;
 }
-/* The stage itself keeps the theme background colour so the phone status bar
-   and Safari's top bar sample white (or dark in dark mode), never green. The
-   green gradient starts below the status bar safe area. */
+/* The green screens fill the whole viewport, including the status bar area, so
+   the phone and browser bars follow the screen colour and change with it. */
 .stage.tone-green {
-  background-color: var(--bg);
-}
-.stage.tone-green::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: env(safe-area-inset-top, 0px);
-  bottom: 0;
+  background-color: #40b829;
   background-image: radial-gradient(120% 85% at 50% 42%, #288c41 0%, #39aa32 50%, #4ac724 100%);
-  pointer-events: none;
 }
 
-/* iOS 26 Safari colours the area under its floating bottom bar from a fixed
-   element that touches the bottom edge (full width, >10px deep, opaque
-   background-color). The strip hangs off screen: 4px stay visible. */
+/* iOS 26 Safari tints its top bar and the area under its floating bottom bar
+   from fixed elements that touch the screen edges (full width, more than 10px
+   deep, opaque background-color). The strips hang off screen: 6px stay visible
+   in the same colour as the gradient edge. */
+.stage.tone-green .stage-edge-top {
+  background-color: #39aa32;
+}
 .stage.tone-green .stage-edge-bottom {
   background-color: #40b829;
 }
@@ -201,13 +195,16 @@ input {
     position: fixed;
     left: 0;
     right: 0;
-    height: 12px;
+    height: 13px;
     z-index: 70;
     pointer-events: none;
     background-color: var(--bg);
   }
+  .stage-edge-top {
+    top: -7px;
+  }
   .stage-edge-bottom {
-    bottom: -8px;
+    bottom: -7px;
   }
 }
 .col {

@@ -497,20 +497,25 @@ export default function App() {
     } catch {
       /* ignore */
     }
-    // The phone status bar / browser top bar stays the theme background on
-    // every screen (white in light, dark in dark), never the green gradient.
-    const barColor = theme === "dark" ? "#0f130f" : "#ffffff";
+    // The phone status bar / browser top bar follows the current screen:
+    // green on the green screens, then the theme background elsewhere.
+    const barColor = tone === "green" ? "#39aa32" : theme === "dark" ? "#0f130f" : "#ffffff";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", barColor);
     const statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    if (statusBar) statusBar.setAttribute("content", theme === "dark" ? "black" : "default");
+    if (statusBar) {
+      statusBar.setAttribute(
+        "content",
+        tone === "green" ? "black-translucent" : theme === "dark" ? "black" : "default",
+      );
+    }
     // Safari and Chrome keep the original page colour unless the root
     // colour-scheme and background are updated explicitly when the screen or
     // theme changes.
     document.documentElement.style.colorScheme = theme;
     document.documentElement.style.backgroundColor = barColor;
     if (document.body) document.body.style.backgroundColor = barColor;
-  }, [theme]);
+  }, [theme, tone]);
 
   // ---------- boot / connection error screen ----------
   if (!authChecked || bootError) {
@@ -682,8 +687,9 @@ export default function App() {
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
-      {/* iOS 26 Safari tints its floating bottom bar from a fixed element at
-          the bottom edge. The strip keeps that colour on the green gradient. */}
+      {/* iOS 26 Safari tints its top and floating bottom bars from fixed
+          elements at the screen edges. These strips follow the screen tone. */}
+      <div className="stage-edge stage-edge-top" aria-hidden="true" />
       <div className="stage-edge stage-edge-bottom" aria-hidden="true" />
     </div>
   );
