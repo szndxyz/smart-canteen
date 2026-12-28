@@ -115,24 +115,6 @@ export default function App() {
     }
   });
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(KEY_THEME, theme);
-    } catch {
-      /* ignore */
-    }
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#0f130f" : "#ffffff");
-    const statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    if (statusBar) statusBar.setAttribute("content", theme === "dark" ? "black" : "default");
-    // Safari keeps the original page colour unless the root colour-scheme and
-    // background are updated explicitly when the theme changes.
-    document.documentElement.style.colorScheme = theme;
-    document.documentElement.style.backgroundColor = theme === "dark" ? "#0f130f" : "#ffffff";
-    if (document.body) document.body.style.backgroundColor = theme === "dark" ? "#0f130f" : "#ffffff";
-  }, [theme]);
-
   const toggleTheme = useCallback(() => {
     setTheme((t) => (t === "dark" ? "light" : "dark"));
   }, []);
@@ -499,6 +481,40 @@ export default function App() {
     hash.replace(/^#\/?/, "").toLowerCase().startsWith("staff") ||
     (user !== null && user.role !== "customer");
 
+  // The green screens are the boot, login and profile screens.
+  const tone: "green" | "white" =
+    !isStaffView && (!authChecked || !!bootError || screen === "login" || screen === "profile")
+      ? "green"
+      : "white";
+
+  // Colour the browser / phone top bar (and the area below a short page) to
+  // match the current screen. On the green screens the page background used to
+  // stay white, so phones showed a white status bar / address bar above green.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(KEY_THEME, theme);
+    } catch {
+      /* ignore */
+    }
+    const barColor = tone === "green" ? "#39aa32" : theme === "dark" ? "#0f130f" : "#ffffff";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", barColor);
+    const statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (statusBar) {
+      statusBar.setAttribute(
+        "content",
+        tone === "green" ? "black-translucent" : theme === "dark" ? "black" : "default",
+      );
+    }
+    // Safari and Chrome keep the original page colour unless the root
+    // colour-scheme and background are updated explicitly when the screen or
+    // theme changes.
+    document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.backgroundColor = barColor;
+    if (document.body) document.body.style.backgroundColor = barColor;
+  }, [theme, tone]);
+
   // ---------- boot / connection error screen ----------
   if (!authChecked || bootError) {
     return (
@@ -557,8 +573,6 @@ export default function App() {
   }
 
   // ---------- customer app (szndxyz Figma frame) ----------
-  const tone = screen === "login" || screen === "profile" ? "green" : "white";
-
   return (
     <div ref={stageRef} className={`stage tone-${tone}`} style={{ "--u": u } as CSSProperties}>
       <div className="col">
