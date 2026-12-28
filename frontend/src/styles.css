@@ -170,7 +170,42 @@ input {
   transition: background-color 0.25s ease;
 }
 .stage.tone-green {
-  background: radial-gradient(120% 85% at 50% 42%, #288c41 0%, #39aa32 50%, #4ac724 100%);
+  /* Solid fallback colour first so Safari samples green, not the page white. */
+  background-color: #40b829;
+  background-image: radial-gradient(120% 85% at 50% 42%, #288c41 0%, #39aa32 50%, #4ac724 100%);
+}
+
+/* iOS 26 Safari colours the area under its floating address/search bar and
+   behind the status bar from a fixed element that touches the viewport edge
+   (top/bottom 0, full width, >10px deep, opaque background-color). Without
+   it the gradient above sampled as white and left a white band under the bar.
+   The strips hang off screen: only 4px stay visible, in the edge colour. */
+.stage.tone-green .stage-edge-top {
+  background-color: #39aa32;
+}
+.stage.tone-green .stage-edge-bottom {
+  background-color: #40b829;
+}
+.stage-edge {
+  display: none;
+}
+@supports (-webkit-touch-callout: none) {
+  .stage-edge {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 12px;
+    z-index: 70;
+    pointer-events: none;
+    background-color: var(--bg);
+  }
+  .stage-edge-top {
+    top: -8px;
+  }
+  .stage-edge-bottom {
+    bottom: -8px;
+  }
 }
 .col {
   position: relative;

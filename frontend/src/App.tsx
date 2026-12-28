@@ -671,6 +671,11 @@ export default function App() {
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
+      {/* iOS 26 Safari tints its floating bars from fixed elements at the top
+          and bottom edge. These strips keep that colour aligned with the
+          screen background, also on the green login/profile gradient. */}
+      <div className="stage-edge stage-edge-top" aria-hidden="true" />
+      <div className="stage-edge stage-edge-bottom" aria-hidden="true" />
     </div>
   );
 }
