@@ -1,9 +1,0 @@
-/* The search bar sits at the top of the screen. Keep its background
-   transparent so the phone/browser top bar samples the page colour, like the
-   customer stage edges from commit 75e33ce. */
-.search-bar.glass {
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}

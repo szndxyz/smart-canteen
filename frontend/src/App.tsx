@@ -527,11 +527,17 @@ export default function App() {
     } catch {
       /* ignore */
     }
-    // The phone status bar / browser top bar follows the current screen:
-    // green on the green screens, then the theme background elsewhere.
-    const barColor = tone === "green" ? "#39aa32" : theme === "dark" ? "#0f130f" : "#ffffff";
+    // The phone status bar and the browser's bottom search bar are see-through
+    // glass. No fixed strip paints a solid colour at the screen edges any more:
+    // the page canvas (html/body) carries the current screen background, so the
+    // bars show the page behind them, like commit 75e33ce but transparent.
+    const pageColor = tone === "green" ? "#40b829" : theme === "dark" ? "#0f130f" : "#ffffff";
+    const pageImage =
+      tone === "green"
+        ? "radial-gradient(120% 85% at 50% 42%, #288c41 0%, #39aa32 50%, #4ac724 100%)"
+        : "none";
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", barColor);
+    if (meta) meta.setAttribute("content", "transparent");
     const statusBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
     if (statusBar) {
       statusBar.setAttribute(
@@ -541,10 +547,14 @@ export default function App() {
     }
     // Safari and Chrome keep the original page colour unless the root
     // colour-scheme and background are updated explicitly when the screen or
-    // theme changes.
+    // theme changes. The colour also paints the page canvas behind the bars.
     document.documentElement.style.colorScheme = theme;
-    document.documentElement.style.backgroundColor = barColor;
-    if (document.body) document.body.style.backgroundColor = barColor;
+    document.documentElement.style.backgroundColor = pageColor;
+    document.documentElement.style.backgroundImage = pageImage;
+    if (document.body) {
+      document.body.style.backgroundColor = pageColor;
+      document.body.style.backgroundImage = pageImage;
+    }
   }, [theme, tone]);
 
   // ---------- boot / connection error screen ----------
@@ -717,10 +727,6 @@ export default function App() {
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
-      {/* iOS 26 Safari tints its top and floating bottom bars from fixed
-          elements at the screen edges. These strips follow the screen tone. */}
-      <div className="stage-edge stage-edge-top" aria-hidden="true" />
-      <div className="stage-edge stage-edge-bottom" aria-hidden="true" />
     </div>
   );
 }

@@ -176,37 +176,9 @@ input {
   background-image: radial-gradient(120% 85% at 50% 42%, #288c41 0%, #39aa32 50%, #4ac724 100%);
 }
 
-/* iOS 26 Safari tints its top bar and the area under its floating bottom bar
-   from fixed elements that touch the screen edges (full width, more than 10px
-   deep, opaque background-color). The strips hang off screen: 6px stay visible
-   in the same colour as the gradient edge. */
-.stage.tone-green .stage-edge-top {
-  background-color: #39aa32;
-}
-.stage.tone-green .stage-edge-bottom {
-  background-color: #40b829;
-}
-.stage-edge {
-  display: none;
-}
-@supports (-webkit-touch-callout: none) {
-  .stage-edge {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    height: 13px;
-    z-index: 70;
-    pointer-events: none;
-    background-color: var(--bg);
-  }
-  .stage-edge-top {
-    top: -7px;
-  }
-  .stage-edge-bottom {
-    bottom: -7px;
-  }
-}
+/* The phone status bar and Safari's floating bottom search bar stay see-through:
+   no fixed strip paints a solid colour at the screen edges. The page canvas
+   (html/body) carries the screen background so the bars show the page behind. */
 .col {
   position: relative;
   flex: none;
