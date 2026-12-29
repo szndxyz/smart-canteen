@@ -115,7 +115,9 @@ body {
 }
 html,
 body {
-  overflow: hidden;
+  /* The document scrolls (staff pages) and stays unpinned so Safari 26's
+     see-through bars show the page behind them. */
+  overflow-x: hidden;
   overscroll-behavior: none;
   background-color: var(--bg);
   -webkit-text-size-adjust: 100%;
@@ -150,11 +152,13 @@ input {
 /* ---------- stage ---------- */
 /* The whole 430x932 Figma frame is scaled uniformly (contain-fit) and centered
    inside the safe area, so nothing stretches or gets clipped at any viewport.
-   The page (html/body/stage) is full-bleed --bg, which keeps the phone's status
-   bar / notch strip the same color as the page instead of the old green. */
+   The stage is normal page content (not fixed), so iOS 26 Safari does not
+   sample it into its bars: the bars stay see-through over the page. */
 .stage {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   display: flex;
   justify-content: center;

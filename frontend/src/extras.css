@@ -891,10 +891,12 @@ html[data-theme="dark"] .avatar-fallback {
   --staff-line: rgba(60, 47, 47, 0.1);
   --staff-line-strong: rgba(60, 47, 47, 0.17);
   --staff-soft: #f2f5f0;
-  position: fixed;
-  inset: 0;
+  /* Normal page content, not a fixed full-screen box: the document scrolls
+     under iOS 26 Safari's see-through bars instead of tinting them. */
+  position: relative;
   z-index: 100;
-  overflow-y: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--bg);
   background-image: radial-gradient(900px 420px at 8% -8%, rgba(52, 198, 89, 0.11), transparent 62%),
     radial-gradient(760px 400px at 100% 0%, rgba(52, 198, 89, 0.07), transparent 58%);
@@ -920,8 +922,9 @@ html[data-theme="dark"] .staff-root {
 }
 
 .staff-topbar {
-  position: sticky;
-  top: 0;
+  /* In flow (not sticky at the top edge): a pinned bar would make iOS 26
+     Safari paint the phone status bar solid. */
+  position: relative;
   z-index: 20;
   display: flex;
   align-items: center;
