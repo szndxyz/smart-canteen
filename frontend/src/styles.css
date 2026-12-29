@@ -150,7 +150,7 @@ input {
   -webkit-user-select: text;
 }
 
-/* ---------- stage ---------- */
+
 /* The whole 430x932 Figma frame is scaled uniformly (contain-fit) and centered
    inside the safe area, so nothing stretches or gets clipped at any viewport.
    The stage is normal page content and fills the large viewport (100lvh), so
@@ -212,7 +212,7 @@ input {
   }
 }
 
-/* ---------- shared atoms ---------- */
+
 .bare-icon {
   position: absolute;
   border: 0;
@@ -290,7 +290,7 @@ input {
   pointer-events: none;
 }
 
-/* ---------- login (frame 2114:64) ---------- */
+
 .gradient-screen,
 .login-screen {
   background: transparent;
@@ -387,7 +387,7 @@ input {
   }
 }
 
-/* ---------- home (frame 2105:102) ---------- */
+
 .name-pill {
   left: 15px;
   top: 18px;
@@ -507,7 +507,7 @@ input {
   color: var(--green);
 }
 
-/* ---------- search (frame 2110:28) ---------- */
+
 .search-back {
   left: 14px;
   top: 76px;
@@ -636,7 +636,7 @@ input {
   text-align: center;
 }
 
-/* ---------- product (frame 1:132) ---------- */
+
 .burger-shadow {
   position: absolute;
   left: 105.13px;
@@ -885,7 +885,7 @@ input {
   color: var(--ink);
 }
 
-/* ---------- payment (frame 1:499) ---------- */
+
 .store-circle {
   position: absolute;
   left: 140px;
@@ -1094,7 +1094,7 @@ input {
   font-family: "Roboto", sans-serif;
 }
 
-/* ---------- pop up message (frame 1:547) ---------- */
+
 .popup-overlay {
   z-index: 90;
   background: var(--overlay);
@@ -1136,7 +1136,7 @@ input {
     transform: none;
   }
 }
-/* Result icon: loader-set spinner while loading, then the ring closes into a tick / X. */
+
 .popup-icon {
   flex: none;
   width: 90px;
@@ -1208,7 +1208,7 @@ input {
   filter: brightness(0.95);
 }
 
-/* ---------- user profile (frame 1:558) ---------- */
+
 .profile-back {
   left: 14px;
   top: 25px;
@@ -1325,7 +1325,7 @@ input {
   inset: -10px -6px;
 }
 
-/* ---------- light / dark toggle — top-right on every screen ---------- */
+
 .theme-toggle {
   position: absolute;
   left: 358px;
@@ -1387,7 +1387,7 @@ input {
   mask-image: url("/figma/gear-a.svg");
 }
 
-/* Icons exported from Figma with fixed dark fills — flip them in dark mode. */
+
 html[data-theme="dark"] .back-32 img,
 html[data-theme="dark"] .search-back img,
 html[data-theme="dark"] .search-bar-icon,
@@ -1397,7 +1397,7 @@ html[data-theme="dark"] .cart-fab img {
   filter: brightness(0) invert(0.93);
 }
 
-/* ---------- hold-to-confirm logout button ---------- */
+
 .hold-btn {
   position: relative;
   overflow: hidden;
@@ -1481,7 +1481,7 @@ html[data-theme="dark"] .cart-fab img {
   }
 }
 
-/* ---------- scroll fade edges (search results) ---------- */
+
 .search-results {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);

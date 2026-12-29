@@ -10,12 +10,12 @@ type Props = {
 
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/;
 
-// Figma "Login" — frame 2114:64, wired to the session API.
-// Students have only a school username / student number: the school has no
-// passwords. The username is checked against
-// mukschool.com/ckstudent/fileupload/<username>.<ext> before the account is
-// touched, so a username without a school picture is rejected. The canteen
-// account is created automatically on first sign-in.
+
+
+
+
+
+
 export default function Login({ notice, onLogin }: Props) {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");

@@ -37,10 +37,10 @@ type OrderPopupState = { phase: "loading" | "success" | "error"; error?: string 
 const KEY_CART = "sc2_cart";
 const KEY_THEME = "sc2_theme";
 
-// The Figma frame is 430x932. It is uniformly scaled to fit inside the viewport
-// (contain-fit) and centered there, so every element keeps its exact position
-// relative to the others and nothing is ever clipped or stretched apart. The
-// page background is full-bleed behind the frame.
+
+
+
+
 const DESIGN_W = 430;
 const DESIGN_H = 932;
 
@@ -64,7 +64,7 @@ function displayAddons(catalog: Catalog, kind: "topping" | "side", shopId: strin
   });
 }
 
-// Side options and extras uploaded with one product (no Figma artwork).
+
 function productAddons(
   catalog: Catalog,
   kind: "topping" | "side",

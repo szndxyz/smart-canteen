@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Props for the React Bits SwipeToast component (JavaScript source in SwipeToast.jsx). */
+
 export interface SwipeToastProps {
   title?: ReactNode;
   description?: ReactNode;

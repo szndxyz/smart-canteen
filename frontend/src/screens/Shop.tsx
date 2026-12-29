@@ -12,8 +12,8 @@ type Props = {
   onOpenCart: () => void;
 };
 
-// Shop detail page: a modular grid of food cards (photo on top, name and price
-// below). Tapping a card opens the product page for ordering.
+
+
 export default function Shop({
   shop,
   category,

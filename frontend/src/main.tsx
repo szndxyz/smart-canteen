@@ -5,9 +5,9 @@ import OrientationLock from "./components/OrientationLock";
 import "./styles.css";
 import "./extras.css";
 
-// Block shortcuts that open the page source or developer tools:
-// Ctrl+U (Windows/Linux), Option+Cmd+U (Safari), F12, Ctrl/Cmd+Shift+I/J/C,
-// Option+Cmd+I/J/C and Ctrl/Cmd+S (save page).
+
+
+
 function blockSourceShortcuts(event: KeyboardEvent) {
   const key = event.key.toLowerCase();
   const mod = event.ctrlKey || event.metaKey;

@@ -1,5 +1,5 @@
-// Smart Canteen — menu + add-on geometry lifted from the Figma file
-// (file key JslXfTGnJvEZpNFi3rh6oR, page 0:1). All px values live in the 430x932 frame space.
+
+
 
 export type ShadowBox = {
   src: string;
@@ -29,7 +29,7 @@ export type AddonVisual = {
   shadows: ShadowBox[];
 };
 
-// --- Toppings (Figma "Frame 78": 7 cards, 84 x 99 each) ---------------------
+
 export const TOPPING_VISUALS: AddonVisual[] = [
   {
     id: "tomato",
@@ -86,7 +86,7 @@ export const TOPPING_VISUALS: AddonVisual[] = [
   },
 ];
 
-// --- Side options (Figma "Frame 79": 5 cards, 84 x 116 each) ----------------
+
 export const SIDE_VISUALS: AddonVisual[] = [
   {
     id: "fries",

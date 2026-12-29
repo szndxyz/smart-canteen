@@ -23,10 +23,10 @@ type Props = {
   onAddToCart: () => void;
 };
 
-// Figma "product 1" — frame 1:132.
-// Toppings row (y 425, 99px cards, label y 70) carries the 7 veggie add-ons;
-// Side options row (y 577, 116px cards, label y 87) carries the 5 side add-ons.
-// Geometry stays local (data.ts); names and prices come from the backend catalog.
+
+
+
+
 function AddonCard({
   addon,
   kind,

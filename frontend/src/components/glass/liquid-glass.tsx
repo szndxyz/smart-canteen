@@ -67,7 +67,7 @@ export interface LiquidGlassProps extends Omit<AllHTMLAttributes<HTMLElement>, "
   children?: ReactNode;
 }
 
-/* ───────────────────────── environment ───────────────────────── */
+
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -82,7 +82,7 @@ function detectChromium(): boolean {
   return /\b(Chrome|Chromium|HeadlessChrome)\/\d/.test(ua) && !/Firefox|FxiOS/.test(ua);
 }
 
-/** Runtime capabilities. SSR-safe: everything is false until mounted. */
+
 export function useGlassEnv(): GlassEnv {
   const [env, setEnv] = useState<GlassEnv>(SSR_ENV);
   useEffect(() => {
@@ -107,11 +107,11 @@ export function useReducedMotion(): boolean {
   return useGlassEnv().reducedMotion;
 }
 
-/* ───────────────────────── physics ───────────────────────── */
+
 
 export type SpringConfig = { stiffness?: number; damping?: number; mass?: number; precision?: number };
 
-/** Semi-implicit Euler spring integrated in rAF. Drives transforms through `onUpdate`. */
+
 export class Spring {
   value: number;
   target: number;
@@ -175,7 +175,7 @@ export class Spring {
   };
 }
 
-/** A stable Spring for the component's lifetime. `onUpdate` may change between renders. */
+
 export function useSpring(initial: number, onUpdate: (v: number) => void, cfg?: SpringConfig): Spring {
   const cb = useRef(onUpdate);
   cb.current = onUpdate;
@@ -185,7 +185,7 @@ export function useSpring(initial: number, onUpdate: (v: number) => void, cfg?: 
   return ref.current;
 }
 
-/** Area-preserving stretch along a velocity vector (px/s). */
+
 export function stretchTransform(vx: number, vy: number, gain = 0.00018, max = 0.32): string {
   const speed = Math.hypot(vx, vy);
   if (speed < 1) return "";
@@ -194,7 +194,7 @@ export function stretchTransform(vx: number, vy: number, gain = 0.00018, max = 0
   return `rotate(${a}rad) scale(${s}, ${1 / s}) rotate(${-a}rad)`;
 }
 
-/** Tracks pointer velocity (px/s) over the last ~80ms. */
+
 export function createVelocityTracker() {
   let samples: { x: number; y: number; t: number }[] = [];
   return {
@@ -215,12 +215,12 @@ export function createVelocityTracker() {
   };
 }
 
-/* ───────────────────────── optics: displacement + specular maps ───────────────────────── */
+
 
 const LUT_N = 512;
 let LUT: { disp: Float32Array; nxy: Float32Array; nz: Float32Array } | null = null;
 
-/** Convex squircle bevel, t: 0 at the rim → 1 where the slab becomes flat. */
+
 const surface = (t: number) => Math.pow(1 - Math.pow(1 - t, 4), 0.25);
 const surfaceSlope = (t: number) => {
   const tt = Math.min(Math.max(t, 1e-4), 1);
@@ -357,11 +357,11 @@ export function renderGlassMaps(w: number, h: number, radius: number, bezel: num
   return { disp, spec };
 }
 
-/* ───────────────────────── styles ───────────────────────── */
+
 
 const ScopeCtx = createContext(false);
 
-/** Renders the glass stylesheet once for every LiquidGlass inside it. */
+
 export function GlassScope({ children }: { children: ReactNode }) {
   return (
     <ScopeCtx.Provider value>
@@ -371,7 +371,7 @@ export function GlassScope({ children }: { children: ReactNode }) {
   );
 }
 
-/* ───────────────────────── component ───────────────────────── */
+
 
 export const LiquidGlass = forwardRef<HTMLElement, LiquidGlassProps>(function LiquidGlass(
   {
@@ -581,7 +581,7 @@ export const LiquidGlass = forwardRef<HTMLElement, LiquidGlassProps>(function Li
   );
 });
 
-/* ───────────────────────── demo ───────────────────────── */
+
 
 const LENS = 184;
 

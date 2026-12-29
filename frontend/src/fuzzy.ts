@@ -1,8 +1,8 @@
-// Fuzzy matcher for the menu search: every whitespace-separated token of the query
-// must match as a substring or an ordered subsequence of the text (case-insensitive).
-// Substrings beat scattered matches; matches at the start / at word boundaries and
-// runs of consecutive characters score higher, so e.g. "fr" ranks "Crispy French Fries"
-// above anything that only has f…r far apart.
+
+
+
+
+
 
 export type FuzzyMatch = {
   score: number;
@@ -69,7 +69,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   return { score, indices: [...indices].sort((a, b) => a - b) };
 }
 
-/** Fuzzy-filter and rank `items` by the `key(item)` text. Stable for equal scores. */
+
 export function fuzzyFilter<T>(
   query: string,
   items: T[],

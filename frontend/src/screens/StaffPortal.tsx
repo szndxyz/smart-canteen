@@ -107,9 +107,9 @@ function Brand() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Staff sign-in (employee / admin) + employee account request
-// ---------------------------------------------------------------------------
+
+
+
 function StaffLogin({
   theme,
   onToggleTheme,
@@ -333,9 +333,9 @@ function StaffLogin({
   );
 }
 
-// ---------------------------------------------------------------------------
-// One order card with workflow actions
-// ---------------------------------------------------------------------------
+
+
+
 function OrderCard({
   order,
   updatingId,
@@ -422,9 +422,9 @@ function OrderCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Request status pill + option rows for the add-food form
-// ---------------------------------------------------------------------------
+
+
+
 const STATUS_TEXT: Record<RequestStatus, string> = {
   pending: "Pending",
   approved: "Approved",
@@ -514,9 +514,9 @@ function parseRows(rows: PriceRow[], label: string): { options: OptionInput[]; e
   return { options, error: "" };
 }
 
-// ---------------------------------------------------------------------------
-// Employee workspace: request a shop, then add food to approved shops
-// ---------------------------------------------------------------------------
+
+
+
 function EmployeeWorkspacePanel({ onLogout }: { onLogout: () => Promise<void> }) {
   const [data, setData] = useState<EmployeeWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1001,9 +1001,9 @@ function EmployeeWorkspacePanel({ onLogout }: { onLogout: () => Promise<void> })
   );
 }
 
-// ---------------------------------------------------------------------------
-// Employee / admin dashboard
-// ---------------------------------------------------------------------------
+
+
+
 function StaffDashboard({
   user,
   theme,

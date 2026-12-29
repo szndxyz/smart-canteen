@@ -17,7 +17,7 @@
   border: 0;
 }
 
-/* ---------- login (frame 2114:64, wired to PHP sessions) ---------- */
+
 .login-card {
   position: absolute;
   left: 50%;
@@ -192,7 +192,7 @@
   text-align: center;
 }
 
-/* ---------- home name pill: fetched student picture + username ---------- */
+
 .name-pill {
   width: auto;
   min-width: 117px;
@@ -235,7 +235,7 @@
   font: 500 15px/1 "Roboto", sans-serif;
 }
 
-/* ---------- skeleton loading screens ---------- */
+
 .skeleton {
   display: block;
   border-radius: 10px;
@@ -263,7 +263,7 @@
 .skeleton.w-80 {
   width: 80%;
 }
-/* Home: 8 tile skeletons on the exact menu grid */
+
 .tile-skeleton {
   cursor: default;
   pointer-events: none;
@@ -285,7 +285,7 @@
   margin-top: 4px;
   border-radius: 999px;
 }
-/* Boot: login-card skeleton while the session is restored */
+
 .boot-skeleton {
   width: 100%;
   display: flex;
@@ -313,7 +313,7 @@
   height: 46px;
   border-radius: 14px;
 }
-/* Profile: recent-order card skeletons */
+
 .po-skeleton {
   display: flex;
   flex-direction: column;
@@ -345,7 +345,7 @@
   width: 46px;
   height: 14px;
 }
-/* Search: result row skeletons */
+
 .search-row-skeleton {
   cursor: default;
   pointer-events: none;
@@ -364,7 +364,7 @@
   width: 34%;
   height: 10px;
 }
-/* Staff portal: order, menu and account skeletons */
+
 .staff-order-skeleton,
 .staff-menu-row-skeleton {
   pointer-events: none;
@@ -425,7 +425,7 @@
   height: 10px;
 }
 
-/* ---------- shared feedback atoms ---------- */
+
 .spinner {
   width: 30px;
   height: 30px;
@@ -480,7 +480,7 @@
   font-size: 14px;
 }
 
-/* ---------- home loading / error / sold-out states ---------- */
+
 .home-state {
   position: absolute;
   left: 44px;
@@ -564,7 +564,7 @@
   transform: none;
 }
 
-/* ---------- checkout feedback ---------- */
+
 .pay-cart.has-error {
   bottom: 148px;
 }
@@ -597,7 +597,7 @@ html[data-theme="dark"] .pay-error {
   pointer-events: none;
 }
 
-/* ---------- order + staff popups ---------- */
+
 .popup-body {
   max-width: 240px;
 }
@@ -643,7 +643,7 @@ html[data-theme="dark"] .popup-btn.secondary {
   letter-spacing: 0.01em;
 }
 
-/* ---------- boot / connection screen ---------- */
+
 .boot-screen {
   display: flex;
   align-items: center;
@@ -674,7 +674,7 @@ html[data-theme="dark"] .popup-btn.secondary {
   color: #5d6c61;
 }
 
-/* ---------- status badge (profile + staff portal) ---------- */
+
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -727,7 +727,7 @@ html[data-theme="dark"] .status-badge.is-cancelled {
   color: #ff9ca4;
 }
 
-/* ---------- profile sheet: handle + recent orders ---------- */
+
 .profile-name {
   left: 55px;
   top: 254px;
@@ -1069,7 +1069,7 @@ html[data-theme="dark"] .staff-root {
   background: rgba(239, 42, 57, 0.06);
 }
 
-/* ---------- staff login ---------- */
+
 .staff-login-root {
   display: flex;
   flex-direction: column;
@@ -1229,7 +1229,7 @@ html[data-theme="dark"] .staff-form-error {
   white-space: nowrap;
 }
 
-/* ---------- staff dashboard ---------- */
+
 .staff-main {
   width: min(100%, 1240px);
   margin: 0 auto;
@@ -1727,7 +1727,7 @@ html[data-theme="dark"] .staff-inline-error {
   color: #ff8a93;
 }
 
-/* ---------- admin side panels ---------- */
+
 .staff-menu-list,
 .staff-accounts {
   display: flex;
@@ -1883,7 +1883,7 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   text-transform: uppercase;
 }
 
-/* ---------- staff portal responsive ---------- */
+
 @media (max-width: 1040px) {
   .staff-columns {
     grid-template-columns: 1fr;
@@ -1989,7 +1989,7 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   }
 }
 
-/* Keep the staff top bar on one tidy row on phones. */
+
 @media (max-width: 600px) {
   .staff-root .staff-topbar {
     padding: 10px 10px;
@@ -2054,7 +2054,7 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   }
 }
 
-/* ---------- start page: 10 shop tiles (2 columns x 5 rows) ---------- */
+
 .home-grid {
   position: absolute;
   left: 44px;
@@ -2108,7 +2108,7 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   margin-top: 5px;
 }
 
-/* ---------- shop detail page ---------- */
+
 .shop-back {
   left: 14px;
   top: 18px;
@@ -2182,7 +2182,7 @@ html[data-theme="dark"] .staff-account-avatar.is-admin {
   display: none;
 }
 
-/* ---------- orientation lock notice (phone portrait, iPad/PC landscape) ---------- */
+
 .rotate-lock {
   position: fixed;
   inset: 0;

@@ -1,6 +1,6 @@
-// Smart Canteen — hold-to-confirm button (ported from the supplied
-// HoldToConfirmButton: same timers, pointer capture, keyboard handling and
-// clip-path overlay; Tailwind/util imports swapped for local CSS + hooks).
+
+
+
 import {
   type ComponentPropsWithoutRef,
   type KeyboardEvent,

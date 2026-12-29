@@ -191,7 +191,7 @@ export function ToolbarSpacer({ flexible = false }: { flexible?: boolean }) {
   return <span className={`fd-gtb-spacer${flexible ? " is-flex" : ""}`} aria-hidden="true" />;
 }
 
-/** Scroll edge effect: a progressive blur + fade where content passes under a bar. */
+
 export function ScrollEdge({ edge = "top", size = 96, tone = "light", style }: { edge?: "top" | "bottom"; size?: number; tone?: Tone; style?: CSSProperties }) {
   return (
     <div className={`fd-gtb-edge fd-gtb-edge--${edge} fd-gtb-edge--${tone}`} style={{ height: size, ...style }} aria-hidden="true">
@@ -248,7 +248,7 @@ const css = `
 @media (prefers-reduced-motion: reduce){.fd-gtb-item:active:not(:disabled){transform:none}.fd-gtb-tip{transition-duration:0ms}}
 `;
 
-/* ───────────────────────── demo ───────────────────────── */
+
 
 const s = (d: ReactNode) => (
   <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

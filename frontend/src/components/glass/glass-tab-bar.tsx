@@ -325,7 +325,7 @@ const css = `
 @media (prefers-contrast: more){.fd-gtab-lens{background:rgba(0,0,0,0.16);box-shadow:inset 0 0 0 1px rgba(0,0,0,0.6)}.fd-gtab--dark .fd-gtab-lens{background:rgba(255,255,255,0.22);box-shadow:inset 0 0 0 1px #fff}}
 `;
 
-/* ───────────────────────── demo ───────────────────────── */
+
 
 const ico = (d: ReactNode) => (
   <svg aria-hidden="true" focusable="false" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">

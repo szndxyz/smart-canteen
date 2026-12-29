@@ -17,10 +17,10 @@ type Props = {
   onOpenCart: () => void;
 };
 
-// Figma "Start page" — frame 2105:102.
-// The start page shows 10 shop tiles (2 drinks, 2 snacks, 1 fruit, plus 5 more);
-// names and availability come from GET /api/menu.php. Tapping a shop opens its
-// detail page with the products it sells.
+
+
+
+
 export default function Home({
   user,
   cartCount,

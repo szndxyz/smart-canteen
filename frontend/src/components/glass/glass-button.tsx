@@ -87,7 +87,7 @@ const css = `
 .fd-gbtn:disabled .fd-lg-glow{display:none}
 `;
 
-/* ───────────────────────── demo: booking actions ───────────────────────── */
+
 
 const I = {
   back: <path d="M14.5 4.5 7 12l7.5 7.5" />,

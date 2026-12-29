@@ -230,7 +230,7 @@ const css = `
   --fd-lg-shadow:0 -10px 40px -10px rgba(0,0,0,0.28),0 0 0 0.5px rgba(0,0,0,0.04);
   color:#0B0B0F;font:400 15px/1.4 ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,sans-serif}
 .fd-gsh--dark .fd-gsh{color:#F2F2F7}
-/* more opaque as it expands: fill alpha .3 → .86 */
+
 .fd-gsh .fd-lg-fill{background:rgba(250,250,252,calc(0.5 + var(--fd-gsh-e,0) * 0.44))}
 .fd-gsh--dark .fd-gsh .fd-lg-fill{background:rgba(28,28,32,calc(0.5 + var(--fd-gsh-e,0) * 0.42))}
 .fd-gsh-grab{position:relative;flex:none;margin:0;padding:0 20px 8px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
@@ -245,7 +245,7 @@ const css = `
 @media (prefers-contrast: more){.fd-gsh .fd-lg-fill{background:#fff}.fd-gsh--dark .fd-gsh .fd-lg-fill{background:#000}}
 `;
 
-/* ───────────────────────── demo ───────────────────────── */
+
 
 const ROWS = [
   { t: "Directions", d: <path d="M12 3.5 20.5 12 12 20.5 3.5 12 12 3.5ZM9 13v-2.2a1 1 0 0 1 1-1h5m0 0-2-2m2 2-2 2" /> },

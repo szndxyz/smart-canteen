@@ -3,11 +3,11 @@ import { SpinnerLoader } from "./ui/SpinnerLoader";
 
 export type PopupPhase = "loading" | "success" | "error";
 
-/** How long the spinner finish takes to show its mark. Keep in sync with REVEAL_DELAY_MS. */
+
 export const POPUP_MORPH_MS = 480;
 const REVEAL_DELAY_MS = POPUP_MORPH_MS + 40;
 
-/** True only after the ring → tick/X finish has completed. */
+
 export function usePopupReveal(phase: PopupPhase): boolean {
   const [revealed, setRevealed] = useState(false);
 

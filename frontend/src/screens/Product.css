@@ -1,4 +1,4 @@
-/* Uploaded product photo: rounded square instead of the floating Figma cut-out. */
+
 .product-photo-upload {
   display: block;
   overflow: hidden;
@@ -13,7 +13,7 @@
   object-fit: cover;
 }
 
-/* Plain card for uploaded side options / extras (no Figma artwork). */
+
 .addon-card.is-plain {
   background: #3c2f2f;
   border-radius: 15px;

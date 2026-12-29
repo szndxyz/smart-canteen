@@ -1,6 +1,6 @@
-// Typed client for the Smart Canteen API (PHP/MySQL or Cloudflare Workers/D1).
-// All requests are same-origin (`/api/...`): Vite proxies them in development and
-// the deployed server (PHP or the Workers ASSETS binding) serves both the SPA and the API.
+
+
+
 
 export type Role = "customer" | "employee" | "admin";
 
@@ -27,7 +27,7 @@ export type CatalogItem = {
   ownerId?: number | null;
 };
 
-/** A product sold by one shop (the shop detail page lists these). */
+
 export type CatalogProduct = {
   id: string;
   shopId: string;
@@ -38,7 +38,7 @@ export type CatalogProduct = {
   sortOrder: number;
 };
 
-/** A side option or extra that belongs to one product. */
+
 export type ProductOption = {
   id: string;
   productId: string;
@@ -175,7 +175,7 @@ export type AdminOverview = {
   menu: AdminShop[];
 };
 
-/** A product as the employee manages it (with its side options and extras). */
+
 export type EmployeeShopProduct = {
   id: string;
   name: string;

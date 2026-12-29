@@ -20,10 +20,10 @@ type Props = {
   onSessionExpired: () => void;
 };
 
-// Figma "User profile" — frame 1:558.
-// Log out is the supplied HoldToConfirmButton: hold 1.6 s to confirm.
-// The sheet between the name and the logout button shows the customer's last
-// five orders from GET /api/orders/list.php (real persisted receipts).
+
+
+
+
 export default function Profile({ user, onBack, onLogout, onSessionExpired }: Props) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);

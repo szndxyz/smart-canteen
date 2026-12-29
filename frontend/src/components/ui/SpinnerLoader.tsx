@@ -1,6 +1,6 @@
-// Spinner from the @xevrion "Loader set" (https://21st.dev/@xevrion/components/xevrion-loader-set),
-// adapted to this project: no Tailwind or shadcn, plain CSS in SpinnerLoader.css.
-// The arc closes into a full ring, then a check (or a cross) draws itself inside it.
+
+
+
 import { cn } from "../../helpers/classname-helper";
 import "./SpinnerLoader.css";
 

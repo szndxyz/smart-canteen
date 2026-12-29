@@ -1,7 +1,7 @@
 /* Staff portal additions: account request, approvals, shop availability
    delete buttons, and the employee shop / food workspace. */
 
-/* ---------- mobile safe area (copied from the customer stage) ---------- */
+
 .staff-root .staff-topbar {
   padding-top: calc(13px + env(safe-area-inset-top, 0px));
   padding-left: calc(clamp(16px, 4vw, 44px) + env(safe-area-inset-left, 0px));
@@ -34,7 +34,7 @@
   }
 }
 
-/* ---------- auth mode switch ---------- */
+
 .sp-auth-switch {
   margin: 14px 0 0;
   text-align: center;
@@ -58,7 +58,7 @@ html[data-theme="dark"] .sp-link-btn {
   filter: brightness(1.1);
 }
 
-/* ---------- status pill ---------- */
+
 .sp-pill {
   flex: none;
   display: inline-flex;
@@ -91,7 +91,7 @@ html[data-theme="dark"] .sp-pill.is-rejected {
   color: #ff8a93;
 }
 
-/* ---------- mini buttons ---------- */
+
 .sp-mini-btn {
   flex: none;
   border: 1px solid var(--staff-line-strong);
@@ -164,7 +164,7 @@ html[data-theme="dark"] .sp-mini-btn.is-ghost-danger:hover {
   color: #ff8a93;
 }
 
-/* ---------- admin: shop availability rows with delete ---------- */
+
 .staff-menu-row {
   flex-wrap: wrap;
   row-gap: 6px;
@@ -183,7 +183,7 @@ html[data-theme="dark"] .sp-mini-btn.is-ghost-danger:hover {
   font-size: 11px;
 }
 
-/* ---------- requests list (admin + employee) ---------- */
+
 .sp-request-list {
   display: flex;
   flex-direction: column;
@@ -250,7 +250,7 @@ html[data-theme="dark"] .sp-mini-btn.is-ghost-danger:hover {
   gap: 6px;
 }
 
-/* ---------- employee workspace ---------- */
+
 .sp-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);

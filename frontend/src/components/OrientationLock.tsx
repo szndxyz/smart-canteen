@@ -3,15 +3,15 @@ import { useEffect, useState } from "react";
 type DeviceKind = "phone" | "tablet" | "desktop";
 type TargetOrientation = "portrait" | "landscape";
 
-// Orientation policy:
-//   phone -> portrait
-//   iPad / tablet -> landscape
-//   PC / desktop -> landscape
-// The Screen Orientation API can lock the display only in fullscreen or an
-// installed app on some browsers, so this also shows a full-screen "rotate"
-// screen whenever the device is held in the wrong orientation. On a PC the
-// screen itself cannot be locked, so a taller-than-wide browser window shows
-// the same landscape notice.
+
+
+
+
+
+
+
+
+
 function detectDevice(): DeviceKind {
   const ua = navigator.userAgent || "";
   const touchPoints = navigator.maxTouchPoints || 0;

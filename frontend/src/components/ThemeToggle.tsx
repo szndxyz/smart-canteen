@@ -1,5 +1,5 @@
-// Light / dark switch — the Figma sun and moon icons (gear-b = sun, gear-a = moon)
-// rendered as a two-slot pill, pinned top-right on every screen by App.
+
+
 export type Theme = "light" | "dark";
 
 type Props = {

@@ -1,6 +1,6 @@
-// Turn an uploaded image file into a small data URL (WebP or JPEG).
-// The API stores uploads in D1, so the data URL must stay below ~84,000 chars
-// (about 63 KB of image bytes; the server accepts up to 65,000 bytes).
+
+
+
 
 const MAX_CHARS = 84000;
 const ACCEPTED = /^image\/(png|jpeg|webp)$/i;

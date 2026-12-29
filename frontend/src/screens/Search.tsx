@@ -10,7 +10,7 @@ type Props = {
   onOpenProduct: (id: string) => void;
 };
 
-// Renders the item name with the fuzzy-matched characters highlighted.
+
 function Highlight({ text, indices }: { text: string; indices: number[] }) {
   if (indices.length === 0) return <>{text}</>;
   const hit = new Set(indices);
@@ -48,7 +48,7 @@ function Highlight({ text, indices }: { text: string; indices: number[] }) {
   return <>{out}</>;
 }
 
-// Figma "Searching" — frame 2110:28 (arrow-left 14,76 · glass bar 59,70 353x45 · search icon 71,82)
+
 export default function Search({ products, loading = false, onBack, onOpenProduct }: Props) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);

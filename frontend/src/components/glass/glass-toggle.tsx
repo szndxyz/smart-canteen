@@ -173,7 +173,7 @@ const css = `
 @media (prefers-reduced-transparency: reduce){.fd-gtg-solid{opacity:1 !important}}
 `;
 
-/* ───────────────────────── demo ───────────────────────── */
+
 
 export function Demo() {
   const [a, setA] = useState(true);

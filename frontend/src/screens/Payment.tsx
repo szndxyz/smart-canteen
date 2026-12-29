@@ -14,10 +14,10 @@ type Props = {
   onSubmit: () => void;
 };
 
-// Figma "Payment" — frame 1:499. Between the divider (y 359) and the total block
-// the screen lists what is actually in the cart: one row per line with the item
-// photo, name, chosen add-ons, a quantity stepper, line total, and a remove button.
-// "Submit Order" now creates an order and bill in the PHP/MySQL backend.
+
+
+
+
 export default function Payment({
   cart,
   book,

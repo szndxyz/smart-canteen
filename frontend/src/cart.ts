@@ -34,8 +34,8 @@ export function buildPriceBook(catalog: Catalog): PriceBook {
   };
 }
 
-// Figma shows $8.24 for an 8.245 item and $16.49 for portion 2 — keep the raw
-// float and format with native toFixed(2), which gives both numbers exactly.
+
+
 export const money = (n: number) => n.toFixed(2);
 
 export const lineKey = (itemId: string, addons: string[]) =>
