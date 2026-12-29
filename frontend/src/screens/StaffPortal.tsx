@@ -1107,7 +1107,7 @@ function StaffDashboard({
     }
   };
 
-  // Cancel goes through an in-app popup: confirm -> DashRing -> tick or X -> text.
+  // Cancel goes through an in-app popup: confirm -> spinner -> tick or X -> text.
   const confirmCancel = async (order: Order) => {
     if (updatingId !== null) return;
     setCancelPopup({ stage: "loading", order });

@@ -1,0 +1,59 @@
+/* Spinner from the @xevrion loader set, adapted to the project's plain CSS
+   (no Tailwind). Every loop runs on transform/opacity so it keeps moving while
+   the main thread is busy. */
+.xv-loader {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  color: currentColor;
+}
+.xv-loader-svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.xv-loader-spin {
+  /* Linear because a spinner has no start or end; any easing would read as a
+     stutter once per turn. 700ms a turn makes the same wait feel shorter. */
+  animation: xv-loader-spin 700ms linear infinite;
+}
+@keyframes xv-loader-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* A full ring looks the same at any angle, so the turn can stop the moment
+   it starts closing. */
+.xv-loader-spin.is-done {
+  animation-play-state: paused;
+}
+.xv-loader-arc {
+  transition: stroke-dasharray 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.xv-loader-tick {
+  transition: stroke-dashoffset 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* The mark starts drawing as the ring finishes closing, so the two read as
+   one gesture rather than two events. */
+.xv-loader.is-done .xv-loader-tick {
+  transition-delay: 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xv-loader-spin {
+    animation: xv-loader-pulse 1.6s ease-in-out infinite;
+  }
+  .xv-loader-arc,
+  .xv-loader-tick {
+    transition: none;
+  }
+}
+@keyframes xv-loader-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}

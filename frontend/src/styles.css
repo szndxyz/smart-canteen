@@ -1136,7 +1136,7 @@ input {
     transform: none;
   }
 }
-/* Result icon: DashRing while loading, then the ring morphs into a tick / X. */
+/* Result icon: loader-set spinner while loading, then the ring closes into a tick / X. */
 .popup-icon {
   flex: none;
   width: 90px;

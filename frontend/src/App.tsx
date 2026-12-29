@@ -465,7 +465,7 @@ export default function App() {
 
   const submitOrder = useCallback(async () => {
     if (submitting || cart.length === 0) return;
-    // The popup opens at once with the DashRing loading animation.
+    // The popup opens at once with the loader-set spinner.
     setOrderPopup({ phase: "loading" });
     setOrderError("");
     try {
