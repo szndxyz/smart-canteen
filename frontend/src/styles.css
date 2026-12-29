@@ -152,13 +152,14 @@ input {
 /* ---------- stage ---------- */
 /* The whole 430x932 Figma frame is scaled uniformly (contain-fit) and centered
    inside the safe area, so nothing stretches or gets clipped at any viewport.
-   The stage is normal page content (not fixed), so iOS 26 Safari does not
-   sample it into its bars: the bars stay see-through over the page. */
+   The stage is normal page content and fills the large viewport (100lvh), so
+   the page scrolls and paints behind iOS 26 Safari's bars: they stay
+   see-through over the screen background instead of turning solid. */
 .stage {
   position: relative;
   width: 100%;
   height: 100vh;
-  height: 100dvh;
+  height: 100lvh;
   overflow: hidden;
   display: flex;
   justify-content: center;

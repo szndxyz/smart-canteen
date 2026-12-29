@@ -94,7 +94,13 @@ function useStageFit() {
       const pt = parseFloat(cs.paddingTop) || 0;
       const pb = parseFloat(cs.paddingBottom) || 0;
       const vw = (el.clientWidth || window.innerWidth) - pl - pr;
-      const vh = (el.clientHeight || window.innerHeight) - pt - pb;
+      // The stage is as tall as the large viewport so the page paints behind
+      // Safari's bars. Fit the frame to the visible viewport (between the bars)
+      // so nothing sits under them.
+      const visibleHeight =
+        Math.min(el.clientHeight || window.innerHeight, window.visualViewport?.height ?? window.innerHeight) ||
+        window.innerHeight;
+      const vh = visibleHeight - pt - pb;
       if (vw <= 0 || vh <= 0) return;
       // Keep the frame upright on every screen (PC, tablet, phone) and fit it
       // inside the viewport. Rotating the frame made PC text sideways.
