@@ -329,6 +329,9 @@ function StaffLogin({
           )}
         </section>
       </main>
+      {/* iOS 26 Safari tints its bars from fixed elements at the screen edges. */}
+      <div className="stage-edge stage-edge-top" aria-hidden="true" />
+      <div className="stage-edge stage-edge-bottom" aria-hidden="true" />
     </div>
   );
 }
@@ -1752,6 +1755,9 @@ function StaffDashboard({
           )}
         </FeedbackPopup>
       )}
+      {/* iOS 26 Safari tints its bars from fixed elements at the screen edges. */}
+      <div className="stage-edge stage-edge-top" aria-hidden="true" />
+      <div className="stage-edge stage-edge-bottom" aria-hidden="true" />
     </div>
   );
 }
