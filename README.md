@@ -4,9 +4,8 @@
 
 Smart Canteen is a complete school canteen ordering platform. Students order food from their phone, and canteen staff run the kitchen and manage shops from one staff portal. Everything is built for this project: the design, the customer app, the staff portal, the server and the database.
 
-[![Smart Canteen live website](tests/screenshots/02-home.png)](https://smart-canteen.mukschool.workers.dev)
 
-**[Open Smart Canteen: smart-canteen.mukschool.workers.dev](https://smart-canteen.mukschool.workers.dev)**
+**[Open Smart Canteen](https://smart-canteen.mukschool.workers.dev)**
 
 ---
 
