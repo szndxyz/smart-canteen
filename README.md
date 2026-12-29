@@ -85,13 +85,6 @@ Only these moves are allowed. The server checks every change and rejects an ille
 - The server checks the role for every action. A customer cannot use staff actions, and an employee cannot use admin actions.
 - Staff access opens from its own staff page. The student login page has no staff button.
 
-### Phone experience
-
-- The app fits every screen with safe-area spacing, so nothing sits under the notch or the home bar.
-- On iOS 26 Safari, the phone status bar and Safari's bottom search bar show the page behind them like clear glass.
-- The light and dark themes save on the device and apply before the page first paints, so there is no flash.
-- On a computer or tablet, a window that is taller than it is wide shows a rotate notice, so the frame always stays upright.
-
 ---
 
 ## Main features
@@ -117,4 +110,4 @@ Only these moves are allowed. The server checks every change and rejects an ille
 
 **Smart Canteen** — project idea, design, customer app, staff portal, server, database, testing and documentation — made for the **EMI Open House Project Competition**.
 
-All features, designs and code in this project are credited to the Smart Canteen project team and the EMI Open House Project Competition. Built with the open tools listed under "What it uses".
+All features, designs and code in this project are credited to the Smart Canteen project team and the EMI Open House Project Competition.
