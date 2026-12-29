@@ -116,8 +116,9 @@ body {
 html,
 body {
   /* The document scrolls (staff pages) and stays unpinned so Safari 26's
-     see-through bars show the page behind them. */
-  overflow-x: hidden;
+     see-through bars show the page behind them. Use clip, not hidden: hidden
+     makes body a scroll box and the mouse wheel stops scrolling the page. */
+  overflow-x: clip;
   overscroll-behavior: none;
   background-color: var(--bg);
   -webkit-text-size-adjust: 100%;

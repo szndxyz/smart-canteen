@@ -1094,17 +1094,22 @@ function buildSalesSeries(
     orders: 0,
   }));
 
+  // This week, Sunday to Saturday.
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const weekIndex = new Map<string, number>();
+  const weekStart = todayStart - now.getUTCDay() * DAY;
   const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(todayStart - (6 - i) * DAY);
+    const d = new Date(weekStart + i * DAY);
     weekIndex.set(d.toISOString().slice(0, 10), i);
     return { label: weekdays[d.getUTCDay()], revenue: 0, orders: 0 };
   });
 
+  // This month, day 1 to the last day of the month (28, 29, 30 or 31).
   const monthIndex = new Map<string, number>();
-  const month = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(todayStart - (29 - i) * DAY);
+  const monthStart = Date.UTC(year, now.getUTCMonth(), 1);
+  const daysInMonth = new Date(Date.UTC(year, now.getUTCMonth() + 1, 0)).getUTCDate();
+  const month = Array.from({ length: daysInMonth }, (_, i) => {
+    const d = new Date(monthStart + i * DAY);
     monthIndex.set(d.toISOString().slice(0, 10), i);
     return { label: String(d.getUTCDate()), revenue: 0, orders: 0 };
   });
