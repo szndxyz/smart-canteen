@@ -14,7 +14,7 @@ A school canteen is busy at break time. Smart Canteen makes ordering fast and si
 - **Employees** sign up for an account, wait for admin approval, then request a shop, add food to it, and work the live order queue.
 - **Admins** approve employee and shop requests, watch sales, control shop availability, and keep the queue moving.
 
-The customer app is made for phones. It uses a fixed 430 × 932 design frame that always stays upright and scales to fit any screen. The staff portal works on both phone and computer.
+The customer app is made for phones, The staff portal works on both phones and computers.
 
 ---
 
