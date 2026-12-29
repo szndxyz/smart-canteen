@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { CatalogProduct } from "../api";
 import { money } from "../cart";
 import { fuzzyFilter } from "../fuzzy";
+import "./Search.css";
 
 type Props = {
   products: CatalogProduct[];
