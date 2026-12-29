@@ -1,12 +1,14 @@
 import type { CatalogProduct } from "../api";
 import { money } from "../cart";
 import type { AddonVisual } from "../data";
+import "./Product.css";
 
 export type DisplayAddon = {
   id: string;
   name: string;
   price: number;
-  visual: AddonVisual;
+  /** Figma artwork for the built-in add-ons; uploaded options have none. */
+  visual?: AddonVisual;
 };
 
 type Props = {
@@ -41,6 +43,26 @@ function AddonCard({
   const topHeight = kind === "topping" ? 61 : 78;
   const bottomTop = kind === "topping" ? 30 : 47;
   const labelTop = kind === "topping" ? 70 : 87;
+
+  if (!visual) {
+    // Uploaded side option or extra: a simple dark card with name and price.
+    return (
+      <button
+        type="button"
+        className={`addon-card is-plain ${kind}${selected ? " is-selected" : ""}`}
+        style={{ height: cardHeight }}
+        onClick={onToggle}
+        aria-pressed={selected}
+        aria-label={`${addon.name} +$${money(addon.price)}`}
+      >
+        <span className="addon-plain">
+          <span className="addon-plain-name">{addon.name}</span>
+          <span className="addon-plain-price">+${money(addon.price)}</span>
+        </span>
+        <img className="addon-badge" src="/figma/badge-plus.svg" alt="" />
+      </button>
+    );
+  }
 
   return (
     <button
@@ -95,7 +117,9 @@ export default function Product({
 }: Props) {
   const selectedAddons = [...toppings, ...sides].filter((a) => addons.includes(a.id));
   const total = item.price * qty + selectedAddons.reduce((sum, a) => sum + a.price, 0);
-  const photoFit = item.image.includes("burger") ? "cover" : "contain";
+  const uploaded = item.image.includes("/api/media.php");
+  const photoFit = uploaded || item.image.includes("burger") ? "cover" : "contain";
+  const hasExtras = toppings.some((a) => !a.visual);
 
   return (
     <section className="screen product-screen">
@@ -104,14 +128,20 @@ export default function Product({
       </button>
 
       <img className="burger-shadow" src="/figma/burger-shadow.svg" alt="" />
-      <img className="product-photo" src={item.image} alt={item.name} style={{ objectFit: photoFit }} />
+      {uploaded ? (
+        <span className="product-photo product-photo-upload">
+          <img src={item.image} alt={item.name} />
+        </span>
+      ) : (
+        <img className="product-photo" src={item.image} alt={item.name} style={{ objectFit: photoFit }} />
+      )}
 
       <h1 className="product-title">{item.name}</h1>
       <p className="product-price">${money(item.price)}</p>
 
       {toppings.length > 0 && (
         <>
-          <p className="row-label toppings-label">Toppings</p>
+          <p className="row-label toppings-label">{hasExtras ? "Toppings & extras" : "Toppings"}</p>
           <div className="addon-row toppings-row">
             {toppings.map((a) => (
               <AddonCard

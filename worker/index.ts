@@ -8,7 +8,8 @@
 //   - Static assets serve the built React SPA (frontend/dist)
 //
 // Routes handled here: /api/auth/{me,login,register,logout}.php, /api/avatar.php,
-// /api/menu.php, /api/orders/{create,list,status}.php, /api/admin/{overview,menu}.php.
+// /api/media.php, /api/menu.php, /api/orders/{create,list,status}.php,
+// /api/admin/{overview,menu,requests}.php, /api/employee/shops.php.
 
 import {
   ApiError,
@@ -31,7 +32,7 @@ import {
   type OrderRow,
   type OrderStatus,
 } from "./orders";
-import { verifyPassword } from "./password";
+import { hashPassword, verifyPassword } from "./password";
 import {
   loadCachedPicture,
   requireStudentPicture,
@@ -108,6 +109,8 @@ async function route(ctx: Ctx): Promise<Response> {
       return handleLogout(ctx);
     case "/api/avatar.php":
       return handleAvatar(ctx);
+    case "/api/media.php":
+      return handleMedia(ctx);
     case "/api/menu.php":
       return handleMenu(ctx);
     case "/api/orders/create.php":
@@ -120,6 +123,10 @@ async function route(ctx: Ctx): Promise<Response> {
       return handleAdminOverview(ctx);
     case "/api/admin/menu.php":
       return handleAdminMenu(ctx);
+    case "/api/admin/requests.php":
+      return handleAdminRequests(ctx);
+    case "/api/employee/shops.php":
+      return handleEmployeeShops(ctx);
     default:
       throw new ApiError("Not found.", 404);
   }
@@ -173,7 +180,27 @@ async function handleLogin(ctx: Ctx): Promise<Response> {
     .bind(username)
     .first<StaffRow>();
 
-  if (!row || !(await verifyPassword(password, String(row.password_hash)))) {
+  if (!row) {
+    // An employee account request waits for the admin's approval before it
+    // can sign in.
+    if (role === "employee") {
+      const request = await ctx.env.DB.prepare(
+        "SELECT status, password_hash FROM employee_requests WHERE username = ? ORDER BY id DESC LIMIT 1",
+      )
+        .bind(username)
+        .first<{ status: string; password_hash: string }>();
+      if (request && (await verifyPassword(password, String(request.password_hash)))) {
+        if (request.status === "pending") {
+          throw new ApiError("Your account request is waiting for admin approval.", 403);
+        }
+        if (request.status === "rejected") {
+          throw new ApiError("Your account request was rejected by the admin.", 403);
+        }
+      }
+    }
+    throw new ApiError("Invalid username or password.", 401);
+  }
+  if (!(await verifyPassword(password, String(row.password_hash)))) {
     throw new ApiError("Invalid username or password.", 401);
   }
 
@@ -250,6 +277,11 @@ async function handleRegister(ctx: Ctx): Promise<Response> {
   requireCsrf(ctx);
   const body = await jsonBody(ctx.request);
 
+  // Employees request an account; an admin must approve it first.
+  if (body.role === "employee") {
+    return registerEmployee(ctx, body);
+  }
+
   // Customers have only a school username / student number: no password.
   const username = bodyString(body, "username", 3, 50);
 
@@ -290,6 +322,68 @@ async function handleRegister(ctx: Ctx): Promise<Response> {
   const user: SessionUser = { id, role: "customer", username, name: username };
   await loginSession(ctx, user);
   return jsonResponse(201, { user: publicUser(user) });
+}
+
+async function registerEmployee(ctx: Ctx, body: Record<string, unknown>): Promise<Response> {
+  const rawUsername = body.username;
+  const username = typeof rawUsername === "string" ? rawUsername.trim() : "";
+  if (!username || username.includes("..") || !usernameIsValid(username)) {
+    throw new ApiError(
+      "Username must be 3–50 characters using letters, numbers, dots, underscores or hyphens.",
+      422,
+    );
+  }
+  const rawName = body.fullName;
+  const fullName = typeof rawName === "string" ? rawName.trim() : "";
+  if ([...fullName].length < 2 || [...fullName].length > 100) {
+    throw new ApiError("Full name must be 2–100 characters.", 422);
+  }
+  const password = typeof body.password === "string" ? body.password : "";
+  if (password.length < 8 || password.length > 72) {
+    throw new ApiError("Password must be 8–72 characters.", 422);
+  }
+
+  const db = ctx.env.DB;
+  const [employee, admin, request] = await Promise.all([
+    db.prepare("SELECT id FROM employees WHERE username = ? LIMIT 1").bind(username).first(),
+    db.prepare("SELECT id FROM admins WHERE username = ? LIMIT 1").bind(username).first(),
+    db
+      .prepare(
+        "SELECT id, status FROM employee_requests WHERE username = ? AND status IN ('pending','approved') ORDER BY id DESC LIMIT 1",
+      )
+      .bind(username)
+      .first<{ id: number; status: string }>(),
+  ]);
+  if (employee || admin) {
+    throw new ApiError("That username is already taken.", 409);
+  }
+  if (request) {
+    throw new ApiError(
+      request.status === "pending"
+        ? "A request for that username is already waiting for approval."
+        : "That username is already in use.",
+      409,
+    );
+  }
+
+  const passwordHash = await hashPassword(password);
+  const now = isoNow();
+  const result = await db
+    .prepare(
+      "INSERT INTO employee_requests (username, full_name, password_hash, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+    )
+    .bind(username, fullName, passwordHash, now)
+    .run();
+  return jsonResponse(201, {
+    request: {
+      id: Number(result.meta.last_row_id),
+      username,
+      name: fullName,
+      status: "pending",
+      createdAt: now,
+      reviewedAt: null,
+    },
+  });
 }
 
 async function handleLogout(ctx: Ctx): Promise<Response> {
@@ -353,6 +447,8 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     image: string;
     is_available: number;
     sort_order: number;
+    category: string | null;
+    owner_id: number | null;
   };
   type AddonRow = {
     id: string;
@@ -364,7 +460,7 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
   };
 
   const itemResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, image, is_available, sort_order FROM menu_items " +
+    "SELECT id, name, price, image, is_available, sort_order, category, owner_id FROM menu_items " +
       "ORDER BY sort_order ASC, id ASC",
   ).all<ItemRow>();
   const items = (itemResult.results ?? []).map((row) => ({
@@ -374,6 +470,8 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     image: String(row.image),
     available: Boolean(row.is_available),
     sortOrder: Number(row.sort_order),
+    category: String(row.category ?? ""),
+    ownerId: row.owner_id === null || row.owner_id === undefined ? null : Number(row.owner_id),
   }));
 
   const addonResult = await ctx.env.DB.prepare(
@@ -431,7 +529,31 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     sortOrder: Number(row.sort_order),
   }));
 
-  return jsonResponse(200, { items, addons, products });
+  // Per-product side options and extras uploaded with employee products.
+  type OptionRow = {
+    id: string;
+    product_id: string;
+    name: string;
+    price: number;
+    kind: string;
+    is_available: number;
+    sort_order: number;
+  };
+  const optionResult = await ctx.env.DB.prepare(
+    "SELECT id, product_id, name, price, kind, is_available, sort_order FROM product_options " +
+      "ORDER BY product_id ASC, sort_order ASC, id ASC",
+  ).all<OptionRow>();
+  const productOptions = (optionResult.results ?? []).map((row) => ({
+    id: String(row.id),
+    productId: String(row.product_id),
+    name: String(row.name),
+    price: round3(Number(row.price)),
+    kind: String(row.kind) === "extra" ? "extra" : "side",
+    available: Boolean(row.is_available),
+    sortOrder: Number(row.sort_order),
+  }));
+
+  return jsonResponse(200, { items, addons, products, productOptions });
 }
 
 // ---------------------------------------------------------------------------
@@ -488,7 +610,10 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
     });
   }
 
-  const addons = new Map<string, { name: string; price: number; available: boolean }>();
+  const addons = new Map<
+    string,
+    { name: string; price: number; available: boolean; productId?: string }
+  >();
   const addonResult = await ctx.env.DB.prepare(
     "SELECT id, name, price, is_available FROM addons",
   ).all<{ id: string; name: string; price: number; is_available: number }>();
@@ -497,6 +622,18 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
       name: String(row.name),
       price: round3(Number(row.price)),
       available: Boolean(row.is_available),
+    });
+  }
+  // Product-specific side options and extras are valid only for their product.
+  const optionResult = await ctx.env.DB.prepare(
+    "SELECT id, product_id, name, price, is_available FROM product_options",
+  ).all<{ id: string; product_id: string; name: string; price: number; is_available: number }>();
+  for (const row of optionResult.results ?? []) {
+    addons.set(String(row.id), {
+      name: String(row.name),
+      price: round3(Number(row.price)),
+      available: Boolean(row.is_available),
+      productId: String(row.product_id),
     });
   }
 
@@ -548,7 +685,11 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
       }
       if (seen.has(addonId as string)) continue;
       seen.add(addonId as string);
-      if (!allowedAddons.has(`${item.shopId}|${addonId as string}`)) {
+      if (addon.productId !== undefined) {
+        if (addon.productId !== (itemId as string)) {
+          throw new ApiError("One of the add-ons is not available for this item.", 422);
+        }
+      } else if (!allowedAddons.has(`${item.shopId}|${addonId as string}`)) {
         throw new ApiError("One of the add-ons is not available for this shop.", 422);
       }
       if (!addon.available) {
@@ -665,10 +806,11 @@ async function handleListOrders(ctx: Ctx): Promise<Response> {
   const where: string[] = [];
   const params: Array<string | number> = [];
 
+  // The order queue belongs to employees only; admins use the overview stats.
   if (user.role === "customer") {
     where.push("o.customer_id = ?");
     params.push(user.id);
-  } else if (user.role !== "employee" && user.role !== "admin") {
+  } else if (user.role !== "employee") {
     throw new ApiError("You do not have permission to do that.", 403);
   }
 
@@ -692,7 +834,7 @@ async function handleListOrders(ctx: Ctx): Promise<Response> {
 async function handleUpdateStatus(ctx: Ctx): Promise<Response> {
   requireMethod(ctx.request, "POST");
   requireCsrf(ctx);
-  requireRole(ctx, "employee", "admin");
+  requireRole(ctx, "employee");
   const body = await jsonBody(ctx.request);
 
   const rawOrderId = body.orderId;
@@ -762,7 +904,6 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
     pending_orders: number;
     completed_orders: number;
     cancelled_orders: number;
-    revenue_total: number;
     revenue_today: number;
     orders_today: number;
   };
@@ -773,7 +914,6 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
       "COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders, " +
       "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_orders, " +
       "COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders, " +
-      "COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN total_amount ELSE 0 END), 0) AS revenue_total, " +
       "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN total_amount ELSE 0 END), 0) AS revenue_today, " +
       "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN 1 ELSE 0 END), 0) AS orders_today " +
       "FROM orders",
@@ -785,10 +925,27 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
     pendingOrders: Number(row?.pending_orders ?? 0),
     completedOrders: Number(row?.completed_orders ?? 0),
     cancelledOrders: Number(row?.cancelled_orders ?? 0),
-    revenueTotal: round3(Number(row?.revenue_total ?? 0)),
     revenueToday: round3(Number(row?.revenue_today ?? 0)),
     ordersToday: Number(row?.orders_today ?? 0),
   };
+
+  // Sales graph buckets for Day / Week / Month / Year / Total (all UTC).
+  const orderRows = await ctx.env.DB.prepare(
+    "SELECT created_at, total_amount FROM orders WHERE status <> 'cancelled'",
+  ).all<{ created_at: string; total_amount: number }>();
+  const series = buildSalesSeries(orderRows.results ?? []);
+
+  // Pending (and reviewed) employee account requests + shop requests.
+  const employeeRequestBody = await ctx.env.DB.prepare(
+    "SELECT id, username, full_name, status, created_at, reviewed_at FROM employee_requests ORDER BY created_at DESC, id DESC",
+  ).all<EmployeeRequestRow>();
+  const employeeRequests = (employeeRequestBody.results ?? []).map(employeeRequestJson);
+
+  const shopRequestBody = await ctx.env.DB.prepare(
+    "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+      "FROM shop_requests r JOIN employees e ON e.id = r.employee_id ORDER BY r.created_at DESC, r.id DESC",
+  ).all<ShopRequestRow>();
+  const shopRequests = (shopRequestBody.results ?? []).map(shopRequestJson);
 
   type CustomerAccountRow = {
     id: number;
@@ -830,18 +987,31 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
   }));
 
   const menuResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, image, is_available FROM menu_items ORDER BY sort_order ASC, id ASC",
-  ).all<{ id: string; name: string; price: number; image: string; is_available: number }>();
+    "SELECT id, name, price, image, is_available, category, owner_id FROM menu_items ORDER BY sort_order ASC, id ASC",
+  ).all<{
+    id: string;
+    name: string;
+    price: number;
+    image: string;
+    is_available: number;
+    category: string | null;
+    owner_id: number | null;
+  }>();
   const menu = (menuResult.results ?? []).map((r) => ({
     id: String(r.id),
     name: String(r.name),
     price: round3(Number(r.price)),
     image: String(r.image),
     available: Boolean(r.is_available),
+    category: String(r.category ?? ""),
+    ownerId: r.owner_id === null || r.owner_id === undefined ? null : Number(r.owner_id),
   }));
 
   return jsonResponse(200, {
     stats,
+    series,
+    employeeRequests,
+    shopRequests,
     users: {
       customers,
       employees,
@@ -862,7 +1032,27 @@ async function handleAdminMenu(ctx: Ctx): Promise<Response> {
   requireRole(ctx, "admin");
   const body = await jsonBody(ctx.request);
 
-  const itemId = bodyString(body, "itemId", 1, 40);
+  const itemId = bodyString(body, "itemId", 1, 60);
+
+  // Delete a shop and everything it sells (orders keep their snapshots).
+  if (body.delete === true) {
+    const row = await ctx.env.DB.prepare("SELECT id FROM menu_items WHERE id = ? LIMIT 1")
+      .bind(itemId)
+      .first<{ id: string }>();
+    if (!row) {
+      throw new ApiError("Shop not found.", 404);
+    }
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare(
+        "DELETE FROM product_options WHERE product_id IN (SELECT id FROM shop_products WHERE shop_id = ?)",
+      ).bind(itemId),
+      ctx.env.DB.prepare("DELETE FROM shop_products WHERE shop_id = ?").bind(itemId),
+      ctx.env.DB.prepare("DELETE FROM shop_addons WHERE shop_id = ?").bind(itemId),
+      ctx.env.DB.prepare("DELETE FROM menu_items WHERE id = ?").bind(itemId),
+    ]);
+    return jsonResponse(200, { ok: true, deleted: itemId });
+  }
+
   const available = body.available;
   if (typeof available !== "boolean") {
     throw new ApiError("Available must be true or false.", 422);
@@ -872,7 +1062,7 @@ async function handleAdminMenu(ctx: Ctx): Promise<Response> {
     .bind(itemId)
     .first<{ id: string; name: string }>();
   if (!row) {
-    throw new ApiError("Menu item not found.", 404);
+    throw new ApiError("Shop not found.", 404);
   }
 
   await ctx.env.DB.prepare("UPDATE menu_items SET is_available = ? WHERE id = ?")
@@ -881,5 +1071,631 @@ async function handleAdminMenu(ctx: Ctx): Promise<Response> {
 
   return jsonResponse(200, {
     item: { id: String(row.id), name: String(row.name), available },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sales graph buckets
+// ---------------------------------------------------------------------------
+type SalesBucket = { label: string; revenue: number; orders: number };
+
+function buildSalesSeries(
+  rows: Array<{ created_at: string; total_amount: number }>,
+): Record<"day" | "week" | "month" | "year" | "total", SalesBucket[]> {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const todayStart = Date.UTC(year, now.getUTCMonth(), now.getUTCDate());
+  const DAY = 86400000;
+  const todayKey = new Date(todayStart).toISOString().slice(0, 10);
+
+  const day = Array.from({ length: 24 }, (_, hour) => ({
+    label: String(hour).padStart(2, "0"),
+    revenue: 0,
+    orders: 0,
+  }));
+
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const weekIndex = new Map<string, number>();
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(todayStart - (6 - i) * DAY);
+    weekIndex.set(d.toISOString().slice(0, 10), i);
+    return { label: weekdays[d.getUTCDay()], revenue: 0, orders: 0 };
+  });
+
+  const monthIndex = new Map<string, number>();
+  const month = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(todayStart - (29 - i) * DAY);
+    monthIndex.set(d.toISOString().slice(0, 10), i);
+    return { label: String(d.getUTCDate()), revenue: 0, orders: 0 };
+  });
+
+  const monthNames = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const yearBuckets = monthNames.map((label) => ({ label, revenue: 0, orders: 0 }));
+  const totalMap = new Map<string, SalesBucket>();
+
+  for (const row of rows) {
+    const iso = isoTime(row.created_at);
+    const amount = Number(row.total_amount) || 0;
+    const key = iso.slice(0, 10);
+    if (key === todayKey) {
+      const bucket = day[Number(iso.slice(11, 13))];
+      if (bucket) {
+        bucket.revenue += amount;
+        bucket.orders += 1;
+      }
+    }
+    const wi = weekIndex.get(key);
+    if (wi !== undefined) {
+      week[wi].revenue += amount;
+      week[wi].orders += 1;
+    }
+    const mi = monthIndex.get(key);
+    if (mi !== undefined) {
+      month[mi].revenue += amount;
+      month[mi].orders += 1;
+    }
+    if (iso.slice(0, 4) === String(year)) {
+      const bucket = yearBuckets[Number(iso.slice(5, 7)) - 1];
+      if (bucket) {
+        bucket.revenue += amount;
+        bucket.orders += 1;
+      }
+    }
+    const y = iso.slice(0, 4);
+    const tb = totalMap.get(y) ?? { label: y, revenue: 0, orders: 0 };
+    tb.revenue += amount;
+    tb.orders += 1;
+    totalMap.set(y, tb);
+  }
+  if (totalMap.size === 0) {
+    totalMap.set(String(year), { label: String(year), revenue: 0, orders: 0 });
+  }
+  const clean = (list: SalesBucket[]): SalesBucket[] =>
+    list.map((b) => ({ label: b.label, revenue: round3(b.revenue), orders: b.orders }));
+
+  return {
+    day: clean(day),
+    week: clean(week),
+    month: clean(month),
+    year: clean(yearBuckets),
+    total: clean([...totalMap.values()].sort((a, b) => a.label.localeCompare(b.label))),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Requests + approvals
+// ---------------------------------------------------------------------------
+type EmployeeRequestRow = {
+  id: number;
+  username: string;
+  full_name: string;
+  status: string;
+  created_at: string;
+  reviewed_at: string | null;
+  password_hash?: string;
+};
+
+type ShopRequestRow = {
+  id: number;
+  employee_id: number;
+  full_name?: string | null;
+  name: string;
+  category: string | null;
+  image: string;
+  status: string;
+  shop_id: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+};
+
+function employeeRequestJson(row: EmployeeRequestRow) {
+  return {
+    id: Number(row.id),
+    username: String(row.username),
+    name: String(row.full_name),
+    status: String(row.status),
+    createdAt: isoTime(row.created_at),
+    reviewedAt: row.reviewed_at ? isoTime(row.reviewed_at) : null,
+  };
+}
+
+function shopRequestJson(row: ShopRequestRow) {
+  return {
+    id: Number(row.id),
+    employeeId: Number(row.employee_id),
+    employeeName: row.full_name ? String(row.full_name) : "",
+    name: String(row.name),
+    category: String(row.category ?? ""),
+    image: String(row.image),
+    status: String(row.status),
+    shopId: row.shop_id ? String(row.shop_id) : null,
+    createdAt: isoTime(row.created_at),
+    reviewedAt: row.reviewed_at ? isoTime(row.reviewed_at) : null,
+  };
+}
+
+function parseRequestId(value: unknown): number {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1) return value;
+  if (typeof value === "string" && /^[0-9]+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    if (parsed >= 1) return parsed;
+  }
+  throw new ApiError("A valid request id is required.", 422);
+}
+
+async function uniqueShopId(db: D1Database, name: string): Promise<string> {
+  const base =
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "shop";
+  let candidate = base;
+  for (let i = 2; i < 100; i++) {
+    const hit = await db.prepare("SELECT id FROM menu_items WHERE id = ? LIMIT 1").bind(candidate).first();
+    if (!hit) return candidate;
+    candidate = `${base}-${i}`;
+  }
+  return `${base}-${randomHex(2)}`;
+}
+
+async function handleAdminRequests(ctx: Ctx): Promise<Response> {
+  requireMethod(ctx.request, "POST");
+  requireCsrf(ctx);
+  requireRole(ctx, "admin");
+  const body = await jsonBody(ctx.request);
+  const db = ctx.env.DB;
+
+  const type = body.type;
+  if (type !== "employee" && type !== "shop") {
+    throw new ApiError("Unknown request type.", 422);
+  }
+  const action = body.action;
+  if (action !== "approve" && action !== "reject") {
+    throw new ApiError("Unknown request action.", 422);
+  }
+  const id = parseRequestId(body.id);
+  const now = isoNow();
+
+  if (type === "employee") {
+    const row = await db
+      .prepare(
+        "SELECT id, username, full_name, password_hash, status, created_at, reviewed_at FROM employee_requests WHERE id = ? LIMIT 1",
+      )
+      .bind(id)
+      .first<EmployeeRequestRow>();
+    if (!row) throw new ApiError("Request not found.", 404);
+    if (row.status !== "pending") throw new ApiError("That request was already reviewed.", 409);
+
+    if (action === "approve") {
+      const [employee, admin] = await Promise.all([
+        db.prepare("SELECT id FROM employees WHERE username = ? LIMIT 1").bind(row.username).first(),
+        db.prepare("SELECT id FROM admins WHERE username = ? LIMIT 1").bind(row.username).first(),
+      ]);
+      if (employee || admin) throw new ApiError("That username is already taken.", 409);
+      try {
+        await db
+          .prepare("INSERT INTO employees (username, password_hash, full_name, created_at) VALUES (?, ?, ?, ?)")
+          .bind(String(row.username), String(row.password_hash ?? ""), String(row.full_name), now)
+          .run();
+      } catch (error) {
+        if (String(error).includes("UNIQUE")) {
+          throw new ApiError("That username is already taken.", 409);
+        }
+        throw error;
+      }
+    }
+    await db
+      .prepare("UPDATE employee_requests SET status = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'")
+      .bind(action === "approve" ? "approved" : "rejected", now, id)
+      .run();
+    const updated = await db
+      .prepare("SELECT id, username, full_name, status, created_at, reviewed_at FROM employee_requests WHERE id = ? LIMIT 1")
+      .bind(id)
+      .first<EmployeeRequestRow>();
+    if (!updated) throw new Error("Request was updated but could not be reloaded.");
+    return jsonResponse(200, { ok: true, request: employeeRequestJson(updated) });
+  }
+
+  const shopRow = await db
+    .prepare(
+      "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+        "FROM shop_requests r JOIN employees e ON e.id = r.employee_id WHERE r.id = ? LIMIT 1",
+    )
+    .bind(id)
+    .first<ShopRequestRow>();
+  if (!shopRow) throw new ApiError("Request not found.", 404);
+  if (shopRow.status !== "pending") throw new ApiError("That request was already reviewed.", 409);
+
+  if (action === "approve") {
+    const shopId = await uniqueShopId(db, String(shopRow.name));
+    const sortRow = await db
+      .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM menu_items")
+      .first<{ next: number }>();
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO menu_items (id, name, price, image, is_available, sort_order, category, owner_id) VALUES (?, ?, 0, ?, 1, ?, ?, ?)",
+        )
+        .bind(
+          shopId,
+          String(shopRow.name),
+          String(shopRow.image),
+          Number(sortRow?.next ?? 1),
+          String(shopRow.category ?? "Other"),
+          Number(shopRow.employee_id),
+        ),
+      db
+        .prepare("UPDATE shop_requests SET status = 'approved', shop_id = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'")
+        .bind(shopId, now, id),
+    ]);
+  } else {
+    await db
+      .prepare("UPDATE shop_requests SET status = 'rejected', reviewed_at = ? WHERE id = ? AND status = 'pending'")
+      .bind(now, id)
+      .run();
+  }
+  const updated = await db
+    .prepare(
+      "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+        "FROM shop_requests r JOIN employees e ON e.id = r.employee_id WHERE r.id = ? LIMIT 1",
+    )
+    .bind(id)
+    .first<ShopRequestRow>();
+  if (!updated) throw new Error("Request was updated but could not be reloaded.");
+  return jsonResponse(200, { ok: true, request: shopRequestJson(updated) });
+}
+
+// ---------------------------------------------------------------------------
+// Employee workspace: shop requests + own shops + products
+// ---------------------------------------------------------------------------
+function parseImageDataUrl(value: unknown, maxBytes: number): { mime: string; data: string } {
+  if (typeof value !== "string") {
+    throw new ApiError("An image is required.", 422);
+  }
+  const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(value);
+  if (!match) {
+    throw new ApiError("Upload a PNG, JPEG or WebP image.", 422);
+  }
+  const rawType = match[1].toLowerCase();
+  const mime = rawType === "jpg" ? "image/jpeg" : `image/${rawType}`;
+  const data = match[2].replace(/\s+/g, "");
+  const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+  const bytes = Math.floor((data.length * 3) / 4) - padding;
+  if (bytes < 16) throw new ApiError("That image is empty.", 422);
+  if (bytes > maxBytes) {
+    throw new ApiError("That image is too large. Choose a smaller image.", 422);
+  }
+  return { mime, data };
+}
+
+async function storeMedia(db: D1Database, mime: string, data: string): Promise<string> {
+  const id = `m_${randomHex(8)}`;
+  await db
+    .prepare("INSERT INTO media (id, mime, data, created_at) VALUES (?, ?, ?, ?)")
+    .bind(id, mime, data, isoNow())
+    .run();
+  return id;
+}
+
+function parseOptions(value: unknown, label: string): Array<{ name: string; price: number }> {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new ApiError(`${label} must be a list.`, 422);
+  if (value.length > 20) throw new ApiError(`Add at most 20 ${label.toLowerCase()}.`, 422);
+  return value.map((raw) => {
+    if (typeof raw !== "object" || raw === null) {
+      throw new ApiError(`${label} need a name and a price.`, 422);
+    }
+    const item = raw as Record<string, unknown>;
+    const nameRaw = item.name;
+    const name = typeof nameRaw === "string" ? nameRaw.trim() : "";
+    if (!name || [...name].length > 40) {
+      throw new ApiError(`${label} need a name of 1–40 characters.`, 422);
+    }
+    const priceRaw = item.price;
+    if (typeof priceRaw !== "number" || !Number.isFinite(priceRaw) || priceRaw < 0 || priceRaw > 100000) {
+      throw new ApiError(`${label} need a price from 0 to 100000.`, 422);
+    }
+    return { name, price: round3(priceRaw) };
+  });
+}
+
+async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
+  const method = ctx.request.method.toUpperCase();
+  if (method === "GET") {
+    requireMethod(ctx.request, "GET");
+    const user = requireRole(ctx, "employee");
+    const db = ctx.env.DB;
+
+    const requestResult = await db
+      .prepare(
+        "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+          "FROM shop_requests r JOIN employees e ON e.id = r.employee_id WHERE r.employee_id = ? ORDER BY r.created_at DESC, r.id DESC",
+      )
+      .bind(user.id)
+      .all<ShopRequestRow>();
+    const requests = (requestResult.results ?? []).map(shopRequestJson);
+
+    type ShopRow = {
+      id: string;
+      name: string;
+      category: string | null;
+      image: string;
+      is_available: number;
+    };
+    const shopResult = await db
+      .prepare(
+        "SELECT id, name, category, image, is_available FROM menu_items WHERE owner_id = ? ORDER BY sort_order ASC, id ASC",
+      )
+      .bind(user.id)
+      .all<ShopRow>();
+    const shopRows = shopResult.results ?? [];
+    if (shopRows.length === 0) {
+      return jsonResponse(200, { requests, shops: [] });
+    }
+
+    const shopIds = shopRows.map((s) => String(s.id));
+    const shopPlaceholders = shopIds.map(() => "?").join(", ");
+    type ProductRow = {
+      id: string;
+      shop_id: string;
+      name: string;
+      price: number;
+      image: string;
+      is_available: number;
+      sort_order: number;
+    };
+    const productResult = await db
+      .prepare(
+        `SELECT id, shop_id, name, price, image, is_available, sort_order FROM shop_products WHERE shop_id IN (${shopPlaceholders}) ORDER BY sort_order ASC, id ASC`,
+      )
+      .bind(...shopIds)
+      .all<ProductRow>();
+    const productRows = productResult.results ?? [];
+
+    type OptionRow = {
+      id: string;
+      product_id: string;
+      name: string;
+      price: number;
+      kind: string;
+      is_available: number;
+      sort_order: number;
+    };
+    const optionsByProduct = new Map<string, Array<Record<string, unknown>>>();
+    if (productRows.length > 0) {
+      const productIds = productRows.map((p) => String(p.id));
+      const productPlaceholders = productIds.map(() => "?").join(", ");
+      const optionResult = await db
+        .prepare(
+          `SELECT id, product_id, name, price, kind, is_available, sort_order FROM product_options WHERE product_id IN (${productPlaceholders}) ORDER BY sort_order ASC, id ASC`,
+        )
+        .bind(...productIds)
+        .all<OptionRow>();
+      for (const row of optionResult.results ?? []) {
+        const list = optionsByProduct.get(String(row.product_id)) ?? [];
+        list.push({
+          id: String(row.id),
+          productId: String(row.product_id),
+          name: String(row.name),
+          price: round3(Number(row.price)),
+          kind: String(row.kind) === "extra" ? "extra" : "side",
+          available: Boolean(row.is_available),
+          sortOrder: Number(row.sort_order),
+        });
+        optionsByProduct.set(String(row.product_id), list);
+      }
+    }
+
+    const shops = shopRows.map((shop) => ({
+      id: String(shop.id),
+      name: String(shop.name),
+      category: String(shop.category ?? ""),
+      image: String(shop.image),
+      available: Boolean(shop.is_available),
+      products: productRows
+        .filter((p) => String(p.shop_id) === String(shop.id))
+        .map((p) => ({
+          id: String(p.id),
+          name: String(p.name),
+          price: round3(Number(p.price)),
+          image: String(p.image),
+          available: Boolean(p.is_available),
+          sortOrder: Number(p.sort_order),
+          options: optionsByProduct.get(String(p.id)) ?? [],
+        })),
+    }));
+
+    return jsonResponse(200, { requests, shops });
+  }
+
+  requireMethod(ctx.request, "POST");
+  requireCsrf(ctx);
+  const user = requireRole(ctx, "employee");
+  const body = await jsonBody(ctx.request);
+  const db = ctx.env.DB;
+  const action = body.action;
+
+  if (action === "request") {
+    const name = bodyString(body, "name", 2, 60);
+    const category = bodyString(body, "category", 2, 40);
+    const image = parseImageDataUrl(body.image, 65000);
+    const mediaId = await storeMedia(db, image.mime, image.data);
+    const imageUrl = `/api/media.php?id=${mediaId}`;
+    const now = isoNow();
+    const result = await db
+      .prepare(
+        "INSERT INTO shop_requests (employee_id, name, category, image, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+      )
+      .bind(user.id, name, category, imageUrl, now)
+      .run();
+    return jsonResponse(201, {
+      request: {
+        id: Number(result.meta.last_row_id),
+        employeeId: user.id,
+        employeeName: user.name,
+        name,
+        category,
+        image: imageUrl,
+        status: "pending",
+        shopId: null,
+        createdAt: now,
+        reviewedAt: null,
+      },
+    });
+  }
+
+  if (action === "create-product") {
+    const shopId = bodyString(body, "shopId", 1, 60);
+    const name = bodyString(body, "name", 1, 80);
+    const priceRaw = body.price;
+    if (
+      typeof priceRaw !== "number" ||
+      !Number.isFinite(priceRaw) ||
+      priceRaw < 0 ||
+      priceRaw > 100000
+    ) {
+      throw new ApiError("Price must be a number from 0 to 100000.", 422);
+    }
+    const price = round3(priceRaw);
+    const image = parseImageDataUrl(body.image, 65000);
+    const sides = parseOptions(body.sides, "Side options");
+    const extras = parseOptions(body.extras, "Extras");
+
+    const shop = await db
+      .prepare("SELECT id, owner_id FROM menu_items WHERE id = ? LIMIT 1")
+      .bind(shopId)
+      .first<{ id: string; owner_id: number | null }>();
+    if (!shop) throw new ApiError("Shop not found.", 404);
+    if (Number(shop.owner_id) !== user.id) {
+      throw new ApiError("You can only add food to your own shops.", 403);
+    }
+
+    const imageUrl = `/api/media.php?id=${await storeMedia(db, image.mime, image.data)}`;
+    const sortRow = await db
+      .prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM shop_products WHERE shop_id = ?")
+      .bind(shopId)
+      .first<{ next: number }>();
+    const sortOrder = Number(sortRow?.next ?? 1);
+
+    let productId = "";
+    for (let i = 0; i < 5; i++) {
+      const candidate = `${shopId}-${randomHex(3)}`;
+      const hit = await db
+        .prepare("SELECT id FROM shop_products WHERE id = ? LIMIT 1")
+        .bind(candidate)
+        .first();
+      if (!hit) {
+        productId = candidate;
+        break;
+      }
+    }
+    if (!productId) productId = `${shopId}-${randomHex(6)}`;
+
+    const options = [
+      ...sides.map((option, index) => ({
+        id: `opt_${randomHex(5)}`,
+        productId,
+        name: option.name,
+        price: option.price,
+        kind: "side" as const,
+        sortOrder: index + 1,
+      })),
+      ...extras.map((option, index) => ({
+        id: `opt_${randomHex(5)}`,
+        productId,
+        name: option.name,
+        price: option.price,
+        kind: "extra" as const,
+        sortOrder: index + 1,
+      })),
+    ];
+
+    const statements = [
+      db
+        .prepare(
+          "INSERT INTO shop_products (id, shop_id, name, price, image, is_available, sort_order) VALUES (?, ?, ?, ?, ?, 1, ?)",
+        )
+        .bind(productId, shopId, name, price, imageUrl, sortOrder),
+      ...options.map((option) =>
+        db
+          .prepare(
+            "INSERT INTO product_options (id, product_id, name, price, kind, is_available, sort_order) VALUES (?, ?, ?, ?, ?, 1, ?)",
+          )
+          .bind(option.id, option.productId, option.name, option.price, option.kind, option.sortOrder),
+      ),
+    ];
+    await db.batch(statements);
+
+    return jsonResponse(201, {
+      product: {
+        id: productId,
+        shopId,
+        name,
+        price,
+        image: imageUrl,
+        available: true,
+        sortOrder,
+        options: options.map((option) => ({
+          id: option.id,
+          productId: option.productId,
+          name: option.name,
+          price: option.price,
+          kind: option.kind,
+          available: true,
+          sortOrder: option.sortOrder,
+        })),
+      },
+    });
+  }
+
+  throw new ApiError("Unknown action.", 422);
+}
+
+// ---------------------------------------------------------------------------
+// Uploaded images (stored in D1, served as public media)
+// ---------------------------------------------------------------------------
+async function handleMedia(ctx: Ctx): Promise<Response> {
+  requireMethod(ctx.request, "GET");
+  const id = ctx.url.searchParams.get("id") ?? "";
+  if (!/^[a-z0-9_-]{1,64}$/.test(id)) {
+    throw new ApiError("Image not found.", 404);
+  }
+  const row = await ctx.env.DB.prepare("SELECT mime, data FROM media WHERE id = ? LIMIT 1")
+    .bind(id)
+    .first<{ mime: string; data: string }>();
+  if (!row) {
+    throw new ApiError("Image not found.", 404);
+  }
+  let bytes: Uint8Array;
+  try {
+    const binary = atob(String(row.data));
+    bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  } catch {
+    throw new ApiError("Image not found.", 404);
+  }
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "Content-Type": String(row.mime),
+      "Content-Length": String(bytes.length),
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 }

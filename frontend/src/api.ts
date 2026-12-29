@@ -21,6 +21,10 @@ export type CatalogItem = {
   image: string;
   available: boolean;
   sortOrder: number;
+  /** Shop category (Drinks, Snacks, Meals, ...). */
+  category?: string;
+  /** Employee who registered the shop, if any. */
+  ownerId?: number | null;
 };
 
 /** A product sold by one shop (the shop detail page lists these). */
@@ -34,6 +38,17 @@ export type CatalogProduct = {
   sortOrder: number;
 };
 
+/** A side option or extra that belongs to one product. */
+export type ProductOption = {
+  id: string;
+  productId: string;
+  name: string;
+  price: number;
+  kind: "side" | "extra";
+  available: boolean;
+  sortOrder: number;
+};
+
 export type CatalogAddon = {
   id: string;
   name: string;
@@ -43,6 +58,8 @@ export type CatalogAddon = {
   sortOrder: number;
   /** Shops this add-on belongs to. */
   shopIds?: string[];
+  /** Set when this add-on is a product-specific side option or extra. */
+  productId?: string;
 };
 
 export type Catalog = {
@@ -51,6 +68,8 @@ export type Catalog = {
   addons: CatalogAddon[];
   /** Products per shop. Optional so older API builds still load. */
   products?: CatalogProduct[];
+  /** Per-product side options and extras (uploaded with the product). */
+  productOptions?: ProductOption[];
 };
 
 export type OrderStatus = "pending" | "preparing" | "ready" | "completed" | "cancelled";
@@ -85,6 +104,50 @@ export type OrderDraftLine = {
   addons: string[];
 };
 
+export type RequestStatus = "pending" | "approved" | "rejected";
+
+export type EmployeeRequest = {
+  id: number;
+  username: string;
+  name: string;
+  status: RequestStatus;
+  createdAt: string;
+  reviewedAt: string | null;
+};
+
+export type ShopRequest = {
+  id: number;
+  employeeId: number;
+  employeeName?: string;
+  name: string;
+  category: string;
+  image: string;
+  status: RequestStatus;
+  shopId: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+};
+
+export type SalesRange = "day" | "week" | "month" | "year" | "total";
+
+export type SalesBucket = {
+  label: string;
+  revenue: number;
+  orders: number;
+};
+
+export type SalesSeries = Record<SalesRange, SalesBucket[]>;
+
+export type AdminShop = {
+  id: string;
+  name: string;
+  price: number;
+  image: string;
+  available: boolean;
+  category?: string;
+  ownerId?: number | null;
+};
+
 export type AdminOverview = {
   stats: {
     totalOrders: number;
@@ -92,10 +155,12 @@ export type AdminOverview = {
     pendingOrders: number;
     completedOrders: number;
     cancelledOrders: number;
-    revenueTotal: number;
     revenueToday: number;
     ordersToday: number;
   };
+  series: SalesSeries;
+  employeeRequests: EmployeeRequest[];
+  shopRequests: ShopRequest[];
   users: {
     customers: Array<{
       id: number;
@@ -107,8 +172,35 @@ export type AdminOverview = {
     admins: Array<{ id: number; username: string; name: string; createdAt: string }>;
     counts: { customers: number; employees: number; admins: number };
   };
-  menu: Array<{ id: string; name: string; price: number; image: string; available: boolean }>;
+  menu: AdminShop[];
 };
+
+/** A product as the employee manages it (with its side options and extras). */
+export type EmployeeShopProduct = {
+  id: string;
+  name: string;
+  price: number;
+  image: string;
+  available: boolean;
+  sortOrder?: number;
+  options: ProductOption[];
+};
+
+export type EmployeeShop = {
+  id: string;
+  name: string;
+  category: string;
+  image: string;
+  available: boolean;
+  products: EmployeeShopProduct[];
+};
+
+export type EmployeeWorkspace = {
+  requests: ShopRequest[];
+  shops: EmployeeShop[];
+};
+
+export type OptionInput = { name: string; price: number };
 
 export const ORDER_STATUSES: OrderStatus[] = [
   "pending",
@@ -267,6 +359,17 @@ export const api = {
       body: { username },
     }),
 
+  // Employees request an account; an admin must approve it before sign-in.
+  registerEmployee: (
+    username: string,
+    fullName: string,
+    password: string,
+  ): Promise<{ request: EmployeeRequest }> =>
+    request("/auth/register.php", {
+      method: "POST",
+      body: { role: "employee", username, fullName, password },
+    }),
+
   logout: async (): Promise<{ ok: boolean }> => {
     try {
       return await request("/auth/logout.php", { method: "POST", body: {} });
@@ -298,6 +401,42 @@ export const api = {
     available: boolean,
   ): Promise<{ item: { id: string; name: string; available: boolean } }> =>
     request("/admin/menu.php", { method: "POST", body: { itemId, available } }),
+
+  deleteShop: (itemId: string): Promise<{ ok: boolean; deleted: string }> =>
+    request("/admin/menu.php", { method: "POST", body: { itemId, delete: true } }),
+
+  reviewRequest: (
+    type: "employee" | "shop",
+    id: number,
+    action: "approve" | "reject",
+  ): Promise<{ ok: boolean; request: EmployeeRequest | ShopRequest }> =>
+    request("/admin/requests.php", { method: "POST", body: { type, id, action } }),
+
+  // Employee workspace: own shop requests + approved shops with their products.
+  employeeWorkspace: (): Promise<EmployeeWorkspace> => request("/employee/shops.php"),
+
+  requestShop: (input: {
+    name: string;
+    category: string;
+    image: string;
+  }): Promise<{ request: ShopRequest }> =>
+    request("/employee/shops.php", {
+      method: "POST",
+      body: { action: "request", ...input },
+    }),
+
+  createProduct: (input: {
+    shopId: string;
+    name: string;
+    price: number;
+    image: string;
+    sides: OptionInput[];
+    extras: OptionInput[];
+  }): Promise<{ product: EmployeeShopProduct }> =>
+    request("/employee/shops.php", {
+      method: "POST",
+      body: { action: "create-product", ...input },
+    }),
 };
 
 export function formatClock(iso: string): string {

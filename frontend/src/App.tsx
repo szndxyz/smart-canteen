@@ -64,6 +64,19 @@ function displayAddons(catalog: Catalog, kind: "topping" | "side", shopId: strin
   });
 }
 
+// Side options and extras uploaded with one product (no Figma artwork).
+function productAddons(
+  catalog: Catalog,
+  kind: "topping" | "side",
+  productId: string,
+): DisplayAddon[] {
+  return (catalog.productOptions ?? []).flatMap((option) => {
+    if (option.productId !== productId || !option.available) return [];
+    if (option.kind !== (kind === "topping" ? "extra" : "side")) return [];
+    return [{ id: option.id, name: option.name, price: option.price }];
+  });
+}
+
 function useStageFit() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [u, setU] = useState(1);
@@ -227,13 +240,26 @@ export default function App() {
     [products, productId],
   );
 
-  // Toppings and side options are filtered to the product's shop.
+  // Toppings/extras and side options: the product's own options first, then the
+  // shop's add-ons.
   const toppings = useMemo(
-    () => (catalog && activeProduct ? displayAddons(catalog, "topping", activeProduct.shopId) : []),
+    () =>
+      catalog && activeProduct
+        ? [
+            ...productAddons(catalog, "topping", activeProduct.id),
+            ...displayAddons(catalog, "topping", activeProduct.shopId),
+          ]
+        : [],
     [catalog, activeProduct],
   );
   const sides = useMemo(
-    () => (catalog && activeProduct ? displayAddons(catalog, "side", activeProduct.shopId) : []),
+    () =>
+      catalog && activeProduct
+        ? [
+            ...productAddons(catalog, "side", activeProduct.id),
+            ...displayAddons(catalog, "side", activeProduct.shopId),
+          ]
+        : [],
     [catalog, activeProduct],
   );
 
@@ -398,7 +424,11 @@ export default function App() {
     for (const id of draftAddons) {
       const addon = book.addons[id];
       if (!addon || !addon.available) continue;
-      if (!(addon.shopIds ?? []).includes(activeProduct.shopId)) continue;
+      if (addon.productId) {
+        if (addon.productId !== activeProduct.id) continue;
+      } else if (!(addon.shopIds ?? []).includes(activeProduct.shopId)) {
+        continue;
+      }
       if (!cleanAddons.includes(id)) cleanAddons.push(id);
     }
     const key = lineKey(activeProduct.id, cleanAddons);
@@ -604,7 +634,7 @@ export default function App() {
         {screen === "shop" && user?.role === "customer" && activeShop && (
           <Shop
             shop={activeShop}
-            category={SHOP_CATEGORIES[activeShop.id]}
+            category={activeShop.category || SHOP_CATEGORIES[activeShop.id]}
             products={products.filter((product) => product.shopId === activeShop.id)}
             cartCount={count}
             onBack={() => setScreen("home")}

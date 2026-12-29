@@ -1,6 +1,7 @@
 import type { CatalogItem, CatalogProduct, User } from "../api";
 import { money } from "../cart";
 import { SHOP_CATEGORIES } from "../shops";
+import "./Home.css";
 
 type Props = {
   user: User;
@@ -99,8 +100,8 @@ export default function Home({
 
       {showTiles && (
         <div className="home-grid">
-          {items.slice(0, 10).map((item) => {
-            const category = SHOP_CATEGORIES[item.id];
+          {items.map((item) => {
+            const category = item.category || SHOP_CATEGORIES[item.id];
             const count = products.filter((p) => p.shopId === item.id && p.available).length;
             return (
               <button

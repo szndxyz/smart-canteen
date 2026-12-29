@@ -9,6 +9,10 @@
 -- Timestamps are UTC ISO-8601 text ('YYYY-MM-DDTHH:MM:SSZ'), matching the API output.
 
 DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS product_options;
+DROP TABLE IF EXISTS shop_requests;
+DROP TABLE IF EXISTS employee_requests;
+DROP TABLE IF EXISTS media;
 DROP TABLE IF EXISTS bills;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
@@ -55,7 +59,9 @@ CREATE TABLE menu_items (
   price REAL NOT NULL,
   image TEXT NOT NULL,
   is_available INTEGER NOT NULL DEFAULT 1,
-  sort_order INTEGER NOT NULL DEFAULT 0
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  category TEXT,
+  owner_id INTEGER
 );
 
 CREATE TABLE addons (
@@ -85,6 +91,55 @@ CREATE TABLE shop_addons (
   addon_id TEXT NOT NULL REFERENCES addons (id) ON DELETE CASCADE,
   PRIMARY KEY (shop_id, addon_id)
 );
+
+-- Uploaded images (shop logos and food photos), stored as base64 and served
+-- by /api/media.php?id=m_<hex>.
+CREATE TABLE media (
+  id TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+
+-- Employee account requests: an admin approves or rejects each one.
+CREATE TABLE employee_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  reviewed_at TEXT
+);
+CREATE INDEX idx_employee_requests_username ON employee_requests (username);
+
+-- Shop requests from employees: approved ones become a menu_items row.
+CREATE TABLE shop_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_id INTEGER NOT NULL REFERENCES employees (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  image TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  shop_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  reviewed_at TEXT
+);
+CREATE INDEX idx_shop_requests_employee ON shop_requests (employee_id);
+
+-- Side options and extras that belong to one product.
+CREATE TABLE product_options (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES shop_products (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  price REAL NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL CHECK (kind IN ('side', 'extra')),
+  is_available INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_product_options_product ON product_options (product_id);
 
 CREATE TABLE orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,17 +196,17 @@ INSERT INTO admins (username, password_hash, full_name) VALUES
   ('sumintra', 'pbkdf2-sha256$100000$efced2dd8e8dd456a09b1deb8e0870a0$7798022212a9396eb309c7b390dd662e284c9d347a7fdd36e10b1f4554226799', 'Sumintra');
 
 -- Start page shops: 10 stalls, including 2 drinks, 2 snacks and 1 fruit.
-INSERT INTO menu_items (id, name, price, image, is_available, sort_order) VALUES
-  ('sip-station',   'Sip Station',    2.5,   '/figma/shops/sip-station.svg',   1, 1),
-  ('bubble-bay',    'Bubble Bay',     4.5,   '/figma/shops/bubble-bay.svg',    1, 2),
-  ('crunch-corner', 'Crunch Corner',  3.0,   '/figma/shops/crunch-corner.svg', 1, 3),
-  ('snack-shack',   'Snack Shack',    3.5,   '/figma/shops/snack-shack.svg',   1, 4),
-  ('fresh-fruit',   'Fresh Fruit Bar', 2.0,  '/figma/shops/fresh-fruit.svg',   1, 5),
-  ('burger-hub',    'Burger Hub',     8.245, '/figma/shops/burger-hub.svg',    1, 6),
-  ('noodle-nest',   'Noodle Nest',    6.5,   '/figma/shops/noodle-nest.svg',   1, 7),
-  ('rice-bowl',     'Rice Bowl',      5.5,   '/figma/shops/rice-bowl.svg',     1, 8),
-  ('sweet-spoon',   'Sweet Spoon',    3.25,  '/figma/shops/sweet-spoon.svg',   1, 9),
-  ('bakery-basket', 'Bakery Basket',  2.75,  '/figma/shops/bakery-basket.svg', 1, 10);
+INSERT INTO menu_items (id, name, price, image, is_available, sort_order, category) VALUES
+  ('sip-station',   'Sip Station',    2.5,   '/figma/shops/sip-station.svg',   1, 1,  'Drinks'),
+  ('bubble-bay',    'Bubble Bay',     4.5,   '/figma/shops/bubble-bay.svg',    1, 2,  'Drinks'),
+  ('crunch-corner', 'Crunch Corner',  3.0,   '/figma/shops/crunch-corner.svg', 1, 3,  'Snacks'),
+  ('snack-shack',   'Snack Shack',    3.5,   '/figma/shops/snack-shack.svg',   1, 4,  'Snacks'),
+  ('fresh-fruit',   'Fresh Fruit Bar', 2.0,  '/figma/shops/fresh-fruit.svg',   1, 5,  'Fruit'),
+  ('burger-hub',    'Burger Hub',     8.245, '/figma/shops/burger-hub.svg',    1, 6,  'Meals'),
+  ('noodle-nest',   'Noodle Nest',    6.5,   '/figma/shops/noodle-nest.svg',   1, 7,  'Meals'),
+  ('rice-bowl',     'Rice Bowl',      5.5,   '/figma/shops/rice-bowl.svg',     1, 8,  'Meals'),
+  ('sweet-spoon',   'Sweet Spoon',    3.25,  '/figma/shops/sweet-spoon.svg',   1, 9,  'Desserts'),
+  ('bakery-basket', 'Bakery Basket',  2.75,  '/figma/shops/bakery-basket.svg', 1, 10, 'Bakery');
 
 INSERT INTO addons (id, name, price, kind, is_available, sort_order) VALUES
   ('tomato',      'Tomato',     0.5, 'topping', 1, 1),

@@ -1,0 +1,512 @@
+/* Staff portal additions: account request, approvals, shop availability
+   delete buttons, and the employee shop / food workspace. */
+
+/* ---------- auth mode switch ---------- */
+.sp-auth-switch {
+  margin: 14px 0 0;
+  text-align: center;
+  font: 500 12.5px/1.4 "Roboto", sans-serif;
+  color: var(--muted);
+}
+.sp-link-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #1f9a40;
+  font: 600 12.5px/1.4 "Roboto", sans-serif;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html[data-theme="dark"] .sp-link-btn {
+  color: #6fdd8b;
+}
+.sp-link-btn:hover {
+  filter: brightness(1.1);
+}
+
+/* ---------- status pill ---------- */
+.sp-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font: 700 10px/1 "Roboto", sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sp-pill.is-pending {
+  background: rgba(224, 165, 38, 0.16);
+  color: #946200;
+}
+.sp-pill.is-approved {
+  background: rgba(52, 198, 89, 0.16);
+  color: #1f8f3b;
+}
+.sp-pill.is-rejected {
+  background: rgba(239, 42, 57, 0.12);
+  color: #c81e2b;
+}
+html[data-theme="dark"] .sp-pill.is-pending {
+  color: #f3ca62;
+}
+html[data-theme="dark"] .sp-pill.is-approved {
+  color: #6fdd8b;
+}
+html[data-theme="dark"] .sp-pill.is-rejected {
+  color: #ff8a93;
+}
+
+/* ---------- mini buttons ---------- */
+.sp-mini-btn {
+  flex: none;
+  border: 1px solid var(--staff-line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 11px;
+  cursor: pointer;
+  font: 600 11.5px/1 "Roboto", sans-serif;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
+}
+.sp-mini-btn:hover {
+  border-color: #34c659;
+  color: #1f8f3b;
+}
+html[data-theme="dark"] .sp-mini-btn:hover {
+  color: #6fdd8b;
+}
+.sp-mini-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sp-mini-btn.is-approve {
+  background: #1f9a40;
+  border-color: #1f9a40;
+  color: #fff;
+}
+.sp-mini-btn.is-approve:hover {
+  filter: brightness(1.05);
+  color: #fff;
+}
+.sp-mini-btn.is-reject {
+  background: transparent;
+  border-color: rgba(225, 34, 34, 0.35);
+  color: #c81e2b;
+}
+.sp-mini-btn.is-reject:hover {
+  background: rgba(225, 34, 34, 0.08);
+  border-color: rgba(225, 34, 34, 0.55);
+  color: #c81e2b;
+}
+html[data-theme="dark"] .sp-mini-btn.is-reject,
+html[data-theme="dark"] .sp-mini-btn.is-reject:hover {
+  color: #ff8a93;
+}
+.sp-mini-btn.is-danger {
+  background: #d92626;
+  border-color: #d92626;
+  color: #fff;
+}
+.sp-mini-btn.is-danger:hover {
+  filter: brightness(1.06);
+  color: #fff;
+}
+.sp-mini-btn.is-ghost-danger {
+  background: transparent;
+  border-color: var(--staff-line);
+  color: #c81e2b;
+}
+html[data-theme="dark"] .sp-mini-btn.is-ghost-danger {
+  color: #ff8a93;
+}
+.sp-mini-btn.is-ghost-danger:hover {
+  background: rgba(225, 34, 34, 0.08);
+  border-color: rgba(225, 34, 34, 0.4);
+  color: #c81e2b;
+}
+html[data-theme="dark"] .sp-mini-btn.is-ghost-danger:hover {
+  color: #ff8a93;
+}
+
+/* ---------- admin: shop availability rows with delete ---------- */
+.staff-menu-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.staff-menu-text {
+  min-width: 80px;
+}
+.sp-menu-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.sp-menu-actions .sp-mini-btn {
+  padding: 6px 9px;
+  font-size: 11px;
+}
+
+/* ---------- requests list (admin + employee) ---------- */
+.sp-request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sp-request {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--staff-line);
+}
+.sp-request-logo {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--staff-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 13px/1 "Roboto", sans-serif;
+  color: #1f8f3b;
+}
+.sp-request-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sp-request-logo.is-initial {
+  background: rgba(52, 198, 89, 0.16);
+}
+.sp-request-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-request-text strong {
+  font: 600 13.5px/1.25 "Roboto", sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-request-text > span {
+  font: 400 11.5px/1.35 "Roboto", sans-serif;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sp-request-text .sp-request-meta {
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+.sp-request-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- employee workspace ---------- */
+.sp-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 22px;
+  align-items: start;
+}
+.sp-workspace-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-subhead {
+  margin: 0;
+  font: 700 15px/1.25 "Poppins", sans-serif;
+  color: var(--ink);
+}
+.sp-hint,
+.sp-muted {
+  margin: 0;
+  font: 400 12.5px/1.5 "Roboto", sans-serif;
+  color: var(--muted);
+}
+.sp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sp-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.sp-grow {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.sp-price-field {
+  flex: 0 1 110px;
+}
+.sp-upload {
+  position: relative;
+  flex: none;
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px dashed var(--staff-line-strong);
+  background: var(--bg);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s ease;
+}
+.sp-upload:hover {
+  border-color: #34c659;
+}
+.sp-upload:focus-within {
+  outline: 2px solid rgba(52, 198, 89, 0.45);
+  outline-offset: 2px;
+}
+.sp-upload img {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.sp-upload-empty {
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--staff-soft);
+  color: var(--muted);
+  font: 600 26px/1 "Roboto", sans-serif;
+}
+.sp-upload-text {
+  font: 600 10.5px/1.25 "Roboto", sans-serif;
+  color: var(--muted);
+}
+.sp-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.staff-field select {
+  width: 100%;
+  height: 46px;
+  border-radius: 13px;
+  border: 1px solid var(--staff-line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 12px;
+  font: 500 14px/1 "Roboto", sans-serif;
+  outline: none;
+}
+.staff-field select:focus {
+  border-color: #34c659;
+  box-shadow: 0 0 0 3px rgba(52, 198, 89, 0.18);
+}
+.staff-primary-btn.sp-submit {
+  width: auto;
+  height: 44px;
+  align-self: flex-start;
+  padding: 0 22px;
+}
+.staff-note.sp-note {
+  margin: 0;
+}
+.sp-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sp-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 13px;
+  border-radius: 18px;
+  background: var(--bg);
+  border: 1px solid var(--staff-line);
+}
+.sp-shop-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.sp-products {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--staff-line-strong);
+}
+.sp-product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sp-product-photo {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--staff-soft);
+}
+.sp-product-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sp-product-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-product-text strong {
+  font: 600 12.5px/1.25 "Roboto", sans-serif;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-product-text span {
+  font: 400 11px/1.35 "Roboto", sans-serif;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sp-shop-empty {
+  padding-top: 9px;
+  border-top: 1px dashed var(--staff-line-strong);
+}
+.sp-food-form {
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--staff-line-strong);
+}
+.sp-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--staff-line);
+}
+.sp-options-title {
+  font: 600 11.5px/1.2 "Roboto", sans-serif;
+  color: var(--ink);
+}
+.sp-option-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sp-option-row input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--staff-line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 9px;
+  font: 500 12.5px/1 "Roboto", sans-serif;
+  outline: none;
+}
+.sp-option-row input[type="number"] {
+  flex: 0 1 74px;
+}
+.sp-option-row input:focus {
+  border-color: #34c659;
+  box-shadow: 0 0 0 2px rgba(52, 198, 89, 0.18);
+}
+.sp-option-remove {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--staff-soft);
+  color: var(--muted);
+  font: 600 16px/1 "Roboto", sans-serif;
+  cursor: pointer;
+}
+.sp-option-remove:hover {
+  color: #c81e2b;
+}
+.sp-option-add {
+  align-self: flex-start;
+  border: 1px dashed var(--staff-line-strong);
+  background: transparent;
+  color: #1f9a40;
+  border-radius: 999px;
+  padding: 7px 11px;
+  font: 600 11.5px/1 "Roboto", sans-serif;
+  cursor: pointer;
+}
+html[data-theme="dark"] .sp-option-add {
+  color: #6fdd8b;
+}
+.sp-option-add:hover {
+  border-color: #34c659;
+}
+.sp-option-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 1000px) {
+  .sp-workspace {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+@media (max-width: 720px) {
+  .sp-options-grid {
+    grid-template-columns: 1fr;
+  }
+  .sp-request {
+    flex-wrap: wrap;
+  }
+  .sp-request-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .staff-primary-btn.sp-submit {
+    width: 100%;
+  }
+}

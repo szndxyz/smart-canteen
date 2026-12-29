@@ -1,5 +1,6 @@
 import type { CatalogItem, CatalogProduct } from "../api";
 import { money } from "../cart";
+import "./Shop.css";
 
 type Props = {
   shop: CatalogItem;
@@ -11,8 +12,8 @@ type Props = {
   onOpenCart: () => void;
 };
 
-// Shop detail page: lists what one shop sells and opens the product page for
-// ordering (toppings / side options are filtered to that shop there).
+// Shop detail page: a modular grid of food cards (photo on top, name and price
+// below). Tapping a card opens the product page for ordering.
 export default function Shop({
   shop,
   category,
@@ -38,34 +39,35 @@ export default function Shop({
         </span>
       </header>
 
-      <div className="shop-list">
+      <div className="shop-list shop-food-list">
         {products.length === 0 ? (
           <p className="search-empty">This shop has no items yet.</p>
         ) : (
-          products.map((product) => (
-            <button
-              type="button"
-              key={product.id}
-              className={"search-row shop-row" + (product.available ? "" : " is-unavailable")}
-              onClick={() => product.available && onOpenProduct(product.id)}
-              disabled={!product.available}
-            >
-              <span className="search-row-photo">
-                <img src={product.image} alt="" />
-              </span>
-              <span className="search-row-text">
-                <span className="search-row-name">{product.name}</span>
-                {product.available ? (
-                  <span className="search-row-price">${money(product.price)}</span>
-                ) : (
-                  <span className="search-row-price">Sold out</span>
-                )}
-              </span>
-              {product.available && (
-                <img className="search-row-arrow" src="/figma/arrow-left.svg" alt="" />
-              )}
-            </button>
-          ))
+          <div className="shop-grid">
+            {products.map((product) => (
+              <button
+                type="button"
+                key={product.id}
+                className={"food-card" + (product.available ? "" : " is-unavailable")}
+                onClick={() => product.available && onOpenProduct(product.id)}
+                disabled={!product.available}
+                aria-label={
+                  (product.available ? product.name : `${product.name}, sold out`) +
+                  (product.available ? `, $${money(product.price)}` : "")
+                }
+              >
+                <span className="food-card-photo">
+                  <img src={product.image} alt="" />
+                </span>
+                <span className="food-card-body">
+                  <span className="food-card-name">{product.name}</span>
+                  <span className="food-card-price">
+                    {product.available ? `$${money(product.price)}` : "Sold out"}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
 

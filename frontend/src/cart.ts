@@ -15,9 +15,22 @@ export type PriceBook = {
 export const EMPTY_BOOK: PriceBook = { items: {}, addons: {} };
 
 export function buildPriceBook(catalog: Catalog): PriceBook {
+  // Per-product side options and extras behave like add-ons for pricing.
+  const productAddons: CatalogAddon[] = (catalog.productOptions ?? []).map((option) => ({
+    id: option.id,
+    name: option.name,
+    price: option.price,
+    kind: option.kind === "extra" ? "topping" : "side",
+    available: option.available,
+    sortOrder: option.sortOrder,
+    shopIds: [],
+    productId: option.productId,
+  }));
   return {
     items: Object.fromEntries((catalog.products ?? []).map((product) => [product.id, product])),
-    addons: Object.fromEntries(catalog.addons.map((addon) => [addon.id, addon])),
+    addons: Object.fromEntries(
+      [...catalog.addons, ...productAddons].map((addon) => [addon.id, addon]),
+    ),
   };
 }
 
@@ -72,7 +85,11 @@ export function normalizeCart(cart: CartLine[], catalog: Catalog): CartLine[] {
       if (typeof id !== "string" || seen.has(id)) continue;
       const addon = addons.get(id);
       if (!addon || !addon.available) continue;
-      if (addon.shopIds && !addon.shopIds.includes(item.shopId)) continue;
+      if (addon.productId) {
+        if (addon.productId !== item.id) continue;
+      } else if (addon.shopIds && !addon.shopIds.includes(item.shopId)) {
+        continue;
+      }
       seen.add(id);
       validAddons.push(id);
     }
