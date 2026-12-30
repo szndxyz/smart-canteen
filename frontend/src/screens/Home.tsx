@@ -1,5 +1,7 @@
 import type { CatalogItem, CatalogProduct, User } from "../api";
+import { imgUrl } from "../assets";
 import { money } from "../cart";
+import { useImagesLoaded } from "../hooks";
 import { SHOP_CATEGORIES } from "../shops";
 import "./Home.css";
 
@@ -35,6 +37,9 @@ export default function Home({
   onOpenCart,
 }: Props) {
   const showTiles = state === "ready";
+  const firstRowImages = items.slice(0, 4).map((item) => imgUrl(item.image));
+  const imagesReady = useImagesLoaded(firstRowImages, showTiles);
+  const cartReady = showTiles && imagesReady;
 
   return (
     <section className="screen home-screen">
@@ -51,6 +56,7 @@ export default function Home({
             <img
               src={user.avatar}
               alt=""
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
               onError={(event) => {
@@ -116,7 +122,7 @@ export default function Home({
                 }
               >
                 <span className="tile-photo">
-                  <img src={item.image} alt="" />
+                  <img src={imgUrl(item.image)} alt="" loading="lazy" decoding="async" width={58} height={58} />
                 </span>
                 <span className="tile-name">{item.name}</span>
                 <span className="tile-price">
@@ -132,10 +138,12 @@ export default function Home({
 
       {showTiles && <img className="line6" src="/figma/line6.svg" alt="" />}
 
-      <button type="button" className="glass icon-circle cart-fab" onClick={onOpenCart} aria-label="Cart">
-        <img src="/figma/cart-icon.svg" alt="" />
-        {cartCount > 0 && <span className="cart-badge">{cartCount > 99 ? "99+" : cartCount}</span>}
-      </button>
+      {cartReady && (
+        <button type="button" className="glass icon-circle cart-fab" onClick={onOpenCart} aria-label="Cart">
+          <img src="/figma/cart-icon.svg" alt="" />
+          {cartCount > 0 && <span className="cart-badge">{cartCount > 99 ? "99+" : cartCount}</span>}
+        </button>
+      )}
     </section>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { money } from "../cart";
 import { HoldToConfirmButton } from "../components/HoldToConfirmButton";
+import { useTimezoneRevision } from "../hooks";
 
 type Props = {
   user: User;
@@ -25,6 +26,7 @@ type Props = {
 
 
 export default function Profile({ user, onBack, onLogout, onSessionExpired }: Props) {
+  const tzRevision = useTimezoneRevision();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
     setLoading(true);
     setError("");
     try {
-      const result = await api.listOrders(5);
+      const result = await api.listOrders(20);
       setOrders(result.orders);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -51,7 +53,7 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
   }, [load]);
 
   return (
-    <section className="screen gradient-screen profile-screen">
+    <section className="screen gradient-screen profile-screen" data-tz={tzRevision}>
       <button type="button" className="bare-icon profile-back" onClick={onBack} aria-label="Back">
         <img src="/figma/profile-arrow.svg" alt="" />
       </button>
@@ -66,6 +68,7 @@ export default function Profile({ user, onBack, onLogout, onSessionExpired }: Pr
           <img
             src={user.avatar}
             alt={`${user.username}'s school picture`}
+            loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={(event) => {

@@ -1,5 +1,4 @@
-
-
+import { imgUrl } from "./assets";
 
 export type ShadowBox = {
   src: string;
@@ -132,6 +131,10 @@ export const SIDE_VISUALS: AddonVisual[] = [
     img: { src: "/figma/mozzarella.png", left: 10, top: 0, width: 65, height: 86.667, fit: "cover" },
   },
 ];
+
+for (const visual of [...TOPPING_VISUALS, ...SIDE_VISUALS]) {
+  visual.img.src = imgUrl(visual.img.src);
+}
 
 export const ADDON_VISUALS: Record<string, AddonVisual> = Object.fromEntries(
   [...TOPPING_VISUALS, ...SIDE_VISUALS].map((a) => [a.id, a]),

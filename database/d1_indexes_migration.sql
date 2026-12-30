@@ -1,0 +1,10 @@
+CREATE INDEX IF NOT EXISTS idx_orders_customer_created ON orders (customer_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (status, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_menu_items_sort ON menu_items (sort_order ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_menu_items_owner ON menu_items (owner_id);
+CREATE INDEX IF NOT EXISTS idx_shop_products_shop_sort ON shop_products (shop_id, sort_order ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_shop_addons_addon ON shop_addons (addon_id);
+CREATE INDEX IF NOT EXISTS idx_product_options_product_sort ON product_options (product_id, sort_order ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_shop_requests_employee_created ON shop_requests (employee_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_employee_requests_status ON employee_requests (status, created_at DESC, id DESC);

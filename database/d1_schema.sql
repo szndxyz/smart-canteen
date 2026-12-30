@@ -63,6 +63,8 @@ CREATE TABLE menu_items (
   category TEXT,
   owner_id INTEGER
 );
+CREATE INDEX idx_menu_items_sort ON menu_items (sort_order ASC, id ASC);
+CREATE INDEX idx_menu_items_owner ON menu_items (owner_id);
 
 CREATE TABLE addons (
   id TEXT PRIMARY KEY,
@@ -84,6 +86,7 @@ CREATE TABLE shop_products (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_shop_products_shop ON shop_products (shop_id);
+CREATE INDEX idx_shop_products_shop_sort ON shop_products (shop_id, sort_order ASC, id ASC);
 
 -- Which add-ons (toppings / side options) belong to which shop.
 CREATE TABLE shop_addons (
@@ -91,6 +94,7 @@ CREATE TABLE shop_addons (
   addon_id TEXT NOT NULL REFERENCES addons (id) ON DELETE CASCADE,
   PRIMARY KEY (shop_id, addon_id)
 );
+CREATE INDEX idx_shop_addons_addon ON shop_addons (addon_id);
 
 -- Uploaded images (shop logos and food photos), stored as base64 and served
 -- by /api/media.php?id=m_<hex>.
@@ -113,6 +117,7 @@ CREATE TABLE employee_requests (
   reviewed_at TEXT
 );
 CREATE INDEX idx_employee_requests_username ON employee_requests (username);
+CREATE INDEX idx_employee_requests_status ON employee_requests (status, created_at DESC, id DESC);
 
 -- Shop requests from employees: approved ones become a menu_items row.
 CREATE TABLE shop_requests (
@@ -128,6 +133,7 @@ CREATE TABLE shop_requests (
   reviewed_at TEXT
 );
 CREATE INDEX idx_shop_requests_employee ON shop_requests (employee_id);
+CREATE INDEX idx_shop_requests_employee_created ON shop_requests (employee_id, created_at DESC, id DESC);
 
 -- Side options and extras that belong to one product.
 CREATE TABLE product_options (
@@ -140,6 +146,7 @@ CREATE TABLE product_options (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_product_options_product ON product_options (product_id);
+CREATE INDEX idx_product_options_product_sort ON product_options (product_id, sort_order ASC, id ASC);
 
 CREATE TABLE orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -153,6 +160,9 @@ CREATE TABLE orders (
 );
 CREATE INDEX idx_orders_customer ON orders (customer_id);
 CREATE INDEX idx_orders_status ON orders (status);
+CREATE INDEX idx_orders_customer_created ON orders (customer_id, created_at DESC, id DESC);
+CREATE INDEX idx_orders_status_created ON orders (status, created_at DESC, id DESC);
+CREATE INDEX idx_orders_created ON orders (created_at DESC, id DESC);
 
 CREATE TABLE order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

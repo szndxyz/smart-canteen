@@ -1,3 +1,4 @@
+import { imgUrl } from "../assets";
 import { lineTotal, money, type CartLine, type PriceBook } from "../cart";
 import { STORE_NAME } from "../data";
 
@@ -34,7 +35,7 @@ export default function Payment({
 
   return (
     <section className="screen payment-screen">
-      <button type="button" className="bare-icon back-32" onClick={onBack} aria-label="Back">
+      <button type="button" className="bare-icon back-32" onClick={onBack} aria-label="Back" disabled={submitting}>
         <img src="/figma/arrow-left.svg" alt="" />
       </button>
 
@@ -70,7 +71,7 @@ export default function Payment({
             return (
               <div className="pay-row" key={line.key}>
                 <span className="pay-row-photo">
-                  <img src={item.image} alt="" />
+                  <img src={imgUrl(item.image)} alt="" loading="lazy" decoding="async" width={38} height={38} />
                 </span>
                 <span className="pay-row-text">
                   <span className="pay-row-name">{item.name}</span>

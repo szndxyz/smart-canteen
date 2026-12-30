@@ -20,10 +20,8 @@ export type CatalogItem = {
   price: number;
   image: string;
   available: boolean;
-  sortOrder: number;
-  /** Shop category (Drinks, Snacks, Meals, ...). */
+  sortOrder?: number;
   category?: string;
-  /** Employee who registered the shop, if any. */
   ownerId?: number | null;
 };
 
@@ -35,9 +33,8 @@ export type CatalogProduct = {
   price: number;
   image: string;
   available: boolean;
-  sortOrder: number;
+  sortOrder?: number;
 };
-
 
 export type ProductOption = {
   id: string;
@@ -46,7 +43,7 @@ export type ProductOption = {
   price: number;
   kind: "side" | "extra";
   available: boolean;
-  sortOrder: number;
+  sortOrder?: number;
 };
 
 export type CatalogAddon = {
@@ -55,7 +52,7 @@ export type CatalogAddon = {
   price: number;
   kind: "topping" | "side";
   available: boolean;
-  sortOrder: number;
+  sortOrder?: number;
   /** Shops this add-on belongs to. */
   shopIds?: string[];
   /** Set when this add-on is a product-specific side option or extra. */
@@ -243,22 +240,52 @@ export function errorMessage(error: unknown): string {
 }
 
 let csrfToken = "";
+let csrfPromise: Promise<void> | null = null;
+let mePromise: Promise<{ user: User | null }> | null = null;
+const inflightGets = new Map<string, Promise<unknown>>();
+
+const GET_TIMEOUT_MS = 15000;
+const POST_TIMEOUT_MS = 30000;
+
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function offlineError(): ApiError {
+  return new ApiError("You are offline. Check your connection and try again.", 0);
+}
+
+function networkError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  if (error instanceof DOMException && error.name === "AbortError") {
+    return new ApiError("The connection is too slow. Check your signal and try again.", 0);
+  }
+  if (isOffline()) return offlineError();
+  return new ApiError("Cannot reach the canteen server. Check your connection and try again.", 0);
+}
+
+function fetchWithTimeout(input: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
 
 function captureToken(response: Response) {
   const token = response.headers.get("X-CSRF-Token");
   if (token) csrfToken = token;
 }
 
-async function fetchMeRaw(): Promise<{ user: User | null }> {
+async function fetchMeOnce(): Promise<{ user: User | null }> {
+  if (isOffline()) throw offlineError();
   let response: Response;
   try {
-    response = await fetch("/api/auth/me.php", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiError("Cannot reach the canteen server. Check your connection and try again.", 0);
+    response = await fetchWithTimeout(
+      "/api/auth/me.php",
+      { method: "GET", credentials: "same-origin", cache: "no-store" },
+      GET_TIMEOUT_MS,
+    );
+  } catch (error) {
+    throw networkError(error);
   }
   captureToken(response);
   const data = await readJson(response);
@@ -266,6 +293,14 @@ async function fetchMeRaw(): Promise<{ user: User | null }> {
     throw new ApiError(pickError(data, "Could not reach the canteen server."), response.status);
   }
   return data as { user: User | null };
+}
+
+function fetchMeRaw(): Promise<{ user: User | null }> {
+  if (mePromise) return mePromise;
+  mePromise = fetchMeOnce().finally(() => {
+    mePromise = null;
+  });
+  return mePromise;
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -291,7 +326,14 @@ function pickError(data: unknown, fallback: string): string {
 
 async function ensureCsrf(): Promise<void> {
   if (csrfToken) return;
-  await fetchMeRaw();
+  if (!csrfPromise) {
+    csrfPromise = fetchMeRaw()
+      .then(() => undefined)
+      .finally(() => {
+        csrfPromise = null;
+      });
+  }
+  return csrfPromise;
 }
 
 type RequestOptions = {
@@ -299,8 +341,9 @@ type RequestOptions = {
   body?: unknown;
 };
 
-async function request<T>(path: string, options: RequestOptions = {}, canRetry = true): Promise<T> {
+async function doRequest<T>(path: string, options: RequestOptions = {}, canRetry = true): Promise<T> {
   const method = options.method ?? "GET";
+  if (isOffline()) throw offlineError();
   if (method !== "GET") {
     await ensureCsrf();
   }
@@ -309,28 +352,44 @@ async function request<T>(path: string, options: RequestOptions = {}, canRetry =
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
 
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
-      method,
-      headers,
-      credentials: "same-origin",
-      cache: "no-store",
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
-  } catch {
-    throw new ApiError("Cannot reach the canteen server. Check your connection and try again.", 0);
+  const init: RequestInit = {
+    method,
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  };
+
+  let response: Response | null = null;
+  const attempts = method === "GET" ? 2 : 1;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      response = await fetchWithTimeout(
+        `/api${path}`,
+        init,
+        method === "GET" ? GET_TIMEOUT_MS : POST_TIMEOUT_MS,
+      );
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (isOffline()) throw offlineError();
+      if (attempt + 1 < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        if (isOffline()) throw offlineError();
+      }
+    }
   }
+  if (!response) throw networkError(lastError);
 
   captureToken(response);
   const data = await readJson(response);
 
-  // Expired CSRF token (for example after the session was refreshed in another tab).
-  // Fetch a fresh token and replay the request once.
   if (response.status === 419 && canRetry) {
     csrfToken = "";
     await ensureCsrf();
-    return request<T>(path, options, false);
+    return doRequest<T>(path, options, false);
   }
 
   if (!response.ok) {
@@ -341,6 +400,17 @@ async function request<T>(path: string, options: RequestOptions = {}, canRetry =
   }
 
   return data as T;
+}
+
+function request<T>(path: string, options: RequestOptions = {}, canRetry = true): Promise<T> {
+  const method = options.method ?? "GET";
+  if (method !== "GET") return doRequest<T>(path, options, canRetry);
+  const existing = inflightGets.get(path);
+  if (existing) return existing as Promise<T>;
+  const run = doRequest<T>(path, options, canRetry);
+  inflightGets.set(path, run);
+  run.finally(() => inflightGets.delete(path)).catch(() => undefined);
+  return run;
 }
 
 export const api = {
@@ -386,8 +456,11 @@ export const api = {
   createOrder: (items: OrderDraftLine[]): Promise<{ order: Order }> =>
     request("/orders/create.php", { method: "POST", body: { items } }),
 
-  listOrders: (limit = 50, status?: OrderStatus): Promise<{ orders: Order[] }> => {
-    const query = `limit=${limit}${status ? `&status=${encodeURIComponent(status)}` : ""}`;
+  listOrders: (limit = 20, status?: OrderStatus, offset = 0): Promise<{ orders: Order[] }> => {
+    const query =
+      `limit=${limit}` +
+      (offset > 0 ? `&offset=${offset}` : "") +
+      (status ? `&status=${encodeURIComponent(status)}` : "");
     return request(`/orders/list.php?${query}`);
   },
 

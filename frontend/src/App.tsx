@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ApiError,
   api,
@@ -8,7 +17,7 @@ import {
   type User,
 } from "./api";
 import ThemeToggle, { type Theme } from "./components/ThemeToggle";
-import Toast, { type ToastKind } from "./components/Toast";
+import type { ToastKind } from "./components/Toast";
 import {
   EMPTY_BOOK,
   buildPriceBook,
@@ -19,16 +28,20 @@ import {
   type CartLine,
 } from "./cart";
 import { ADDON_VISUALS } from "./data";
-import Home from "./screens/Home";
 import Login from "./screens/Login";
-import Payment from "./screens/Payment";
-import Popup from "./screens/Popup";
-import Product, { type DisplayAddon } from "./screens/Product";
-import Profile from "./screens/Profile";
-import Search from "./screens/Search";
-import Shop from "./screens/Shop";
-import StaffPortal from "./screens/StaffPortal";
+import type { DisplayAddon } from "./screens/Product";
 import { SHOP_CATEGORIES } from "./shops";
+import { useOnline } from "./hooks";
+
+const Home = lazy(() => import("./screens/Home"));
+const Shop = lazy(() => import("./screens/Shop"));
+const Search = lazy(() => import("./screens/Search"));
+const Product = lazy(() => import("./screens/Product"));
+const Payment = lazy(() => import("./screens/Payment"));
+const Popup = lazy(() => import("./screens/Popup"));
+const Profile = lazy(() => import("./screens/Profile"));
+const StaffPortal = lazy(() => import("./screens/StaffPortal"));
+const Toast = lazy(() => import("./components/Toast"));
 
 type CustomerScreen = "login" | "home" | "shop" | "search" | "product" | "payment" | "profile";
 type CatalogState = "idle" | "loading" | "ready" | "error";
@@ -36,6 +49,17 @@ type OrderPopupState = { phase: "loading" | "success" | "error"; error?: string 
 
 const KEY_CART = "sc2_cart";
 const KEY_THEME = "sc2_theme";
+const KEY_CATALOG = "sc2_catalog_v1";
+const CATALOG_CACHE_MS = 5 * 60 * 1000;
+const CUSTOMER_SCREENS: CustomerScreen[] = [
+  "login",
+  "home",
+  "shop",
+  "search",
+  "product",
+  "payment",
+  "profile",
+];
 
 
 
@@ -108,14 +132,17 @@ function useStageFit() {
     };
 
     apply();
+    const onResize = () => window.requestAnimationFrame(apply);
     const ro = new ResizeObserver(apply);
     ro.observe(el);
-    window.addEventListener("orientationchange", apply);
-    window.visualViewport?.addEventListener("resize", apply);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
     return () => {
       ro.disconnect();
-      window.removeEventListener("orientationchange", apply);
-      window.visualViewport?.removeEventListener("resize", apply);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
     };
   }, []);
 
@@ -124,6 +151,7 @@ function useStageFit() {
 
 export default function App() {
   const { stageRef, u } = useStageFit();
+  const online = useOnline();
 
   // ---------- theme ----------
   const [theme, setTheme] = useState<Theme>(() => {
@@ -174,6 +202,12 @@ export default function App() {
     setAuthChecked(false);
     setBootError("");
 
+    if (typeof navigator !== "undefined" && navigator.cookieEnabled === false) {
+      setBootError("Cookies are turned off. Turn on cookies for this site, then try again.");
+      setAuthChecked(true);
+      return;
+    }
+
     (async () => {
       try {
         const result = await api.me();
@@ -215,14 +249,40 @@ export default function App() {
 
   // ---------- catalog ----------
   const loadCatalog = useCallback(async () => {
-    setCatalogState("loading");
-    setCatalogError("");
+    let cached: Catalog | null = null;
+    try {
+      const raw = sessionStorage.getItem(KEY_CATALOG);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { at?: number; data?: Catalog };
+        if (parsed.data && typeof parsed.at === "number" && Date.now() - parsed.at < CATALOG_CACHE_MS) {
+          cached = parsed.data;
+        }
+      }
+    } catch {
+      cached = null;
+    }
+    if (cached) {
+      setCatalog(cached);
+      setCatalogState("ready");
+      setCatalogError("");
+      setCart((prev) => normalizeCart(prev, cached as Catalog));
+    } else {
+      setCatalogState("loading");
+      setCatalogError("");
+    }
     try {
       const nextCatalog = await api.catalog();
       setCatalog(nextCatalog);
       setCatalogState("ready");
+      setCatalogError("");
       setCart((prev) => normalizeCart(prev, nextCatalog));
+      try {
+        sessionStorage.setItem(KEY_CATALOG, JSON.stringify({ at: Date.now(), data: nextCatalog }));
+      } catch {
+        /* storage denied; keep the in-memory catalog */
+      }
     } catch (err) {
+      if (cached) return;
       setCatalogError(errorMessage(err));
       setCatalogState("error");
     }
@@ -233,6 +293,69 @@ export default function App() {
       void loadCatalog();
     }
   }, [user, screen, catalogState, loadCatalog]);
+
+  useEffect(() => {
+    if (online && user?.role === "customer" && (catalogState === "error" || catalogState === "idle")) {
+      void loadCatalog();
+    }
+  }, [online, user, catalogState, loadCatalog]);
+
+  const submittingRef = useRef(submitting);
+  submittingRef.current = submitting;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const historyReady = useRef(false);
+  const historyInternal = useRef(false);
+
+  useEffect(() => {
+    if (user?.role !== "customer") {
+      historyReady.current = false;
+      return;
+    }
+    if (!historyReady.current) {
+      historyReady.current = true;
+      window.history.replaceState({ sc: screen }, "");
+      return;
+    }
+    if (historyInternal.current) {
+      historyInternal.current = false;
+      return;
+    }
+    window.history.pushState({ sc: screen }, "");
+  }, [screen, user]);
+
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      if (user?.role !== "customer") return;
+      if (submittingRef.current) {
+        window.history.pushState({ sc: screenRef.current }, "");
+        return;
+      }
+      const state = event.state as { sc?: string } | null;
+      const next = state && CUSTOMER_SCREENS.includes(state.sc as CustomerScreen)
+        ? (state.sc as CustomerScreen)
+        : "home";
+      if (next === screenRef.current) return;
+      historyInternal.current = true;
+      if (screenRef.current === "payment" && next !== "payment") {
+        setOrderPopup(null);
+        setOrderError("");
+      }
+      setScreen(next);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [user]);
+
+  useEffect(() => {
+    if (!submitting) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [submitting]);
 
   const book = useMemo(() => (catalog ? buildPriceBook(catalog) : EMPTY_BOOK), [catalog]);
   const products = useMemo(() => catalog?.products ?? [], [catalog]);
@@ -465,7 +588,6 @@ export default function App() {
 
   const submitOrder = useCallback(async () => {
     if (submitting || cart.length === 0) return;
-    // The popup opens at once with the loader-set spinner.
     setOrderPopup({ phase: "loading" });
     setOrderError("");
     try {
@@ -567,6 +689,7 @@ export default function App() {
   if (!authChecked || bootError) {
     return (
       <div ref={stageRef} className="stage tone-green" style={{ "--u": u } as CSSProperties}>
+        {!online && <div className="offline-bar" role="status">You are offline</div>}
         <div className="col">
           <div className="screen gradient-screen boot-screen">
             <div className="boot-card" role={bootError ? "alert" : "status"}>
@@ -609,25 +732,29 @@ export default function App() {
   // ---------- staff portal (employee / admin) ----------
   if (isStaffView) {
     return (
-      <StaffPortal
-        user={user}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onStaffLogin={handleStaffLogin}
-        onLogout={handleLogout}
-        onExit={exitStaffPortal}
-      />
+      <Suspense fallback={<div className="screen" aria-busy="true" />}>
+        <StaffPortal
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onStaffLogin={handleStaffLogin}
+          onLogout={handleLogout}
+          onExit={exitStaffPortal}
+        />
+      </Suspense>
     );
   }
 
   // ---------- customer app (szndxyz Figma frame) ----------
   return (
     <div ref={stageRef} className={`stage tone-${tone}`} style={{ "--u": u } as CSSProperties}>
+      {!online && <div className="offline-bar" role="status">You are offline</div>}
       <div className="col">
         {screen === "login" && (
           <Login notice={loginNotice} onLogin={handleLogin} />
         )}
 
+        <Suspense fallback={<div className="screen" aria-busy="true" />}>
         {screen === "home" && user?.role === "customer" && (
           <Home
             user={user}
@@ -694,6 +821,7 @@ export default function App() {
             submitting={submitting}
             error={orderError}
             onBack={() => {
+              if (submitting) return;
               setOrderError("");
               setScreen("home");
             }}
@@ -722,13 +850,17 @@ export default function App() {
           />
         )}
 
+        </Suspense>
+
         {toast && (
-          <Toast
-            key={toast.id}
-            kind={toast.kind}
-            text={toast.text}
-            onClose={() => dismissToast(toast.id)}
-          />
+          <Suspense fallback={null}>
+            <Toast
+              key={toast.id}
+              kind={toast.kind}
+              text={toast.text}
+              onClose={() => dismissToast(toast.id)}
+            />
+          </Suspense>
         )}
 
         <ThemeToggle theme={theme} onToggle={toggleTheme} />

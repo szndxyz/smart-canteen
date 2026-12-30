@@ -1,5 +1,7 @@
 import type { CatalogItem, CatalogProduct } from "../api";
+import { imgUrl } from "../assets";
 import { money } from "../cart";
+import { useImagesLoaded } from "../hooks";
 import "./Shop.css";
 
 type Props = {
@@ -23,6 +25,9 @@ export default function Shop({
   onOpenProduct,
   onOpenCart,
 }: Props) {
+  const firstImages = products.slice(0, 4).map((product) => imgUrl(product.image));
+  const imagesReady = useImagesLoaded(firstImages, products.length > 0);
+  const cartReady = products.length === 0 || imagesReady;
   return (
     <section className="screen shop-screen">
       <button type="button" className="bare-icon shop-back" onClick={onBack} aria-label="Back">
@@ -31,7 +36,7 @@ export default function Shop({
 
       <header className="shop-head">
         <span className="shop-head-photo">
-          <img src={shop.image} alt="" />
+          <img src={imgUrl(shop.image)} alt="" loading="lazy" decoding="async" width={40} height={40} />
         </span>
         <span className="shop-head-text">
           <h1 className="shop-head-name">{shop.name}</h1>
@@ -57,7 +62,7 @@ export default function Shop({
                 }
               >
                 <span className="food-card-photo">
-                  <img src={product.image} alt="" />
+                  <img src={imgUrl(product.image)} alt="" loading="lazy" decoding="async" />
                 </span>
                 <span className="food-card-body">
                   <span className="food-card-name">{product.name}</span>
@@ -71,10 +76,12 @@ export default function Shop({
         )}
       </div>
 
-      <button type="button" className="glass icon-circle cart-fab" onClick={onOpenCart} aria-label="Cart">
-        <img src="/figma/cart-icon.svg" alt="" />
-        {cartCount > 0 && <span className="cart-badge">{cartCount > 99 ? "99+" : cartCount}</span>}
-      </button>
+      {cartReady && (
+        <button type="button" className="glass icon-circle cart-fab" onClick={onOpenCart} aria-label="Cart">
+          <img src="/figma/cart-icon.svg" alt="" />
+          {cartCount > 0 && <span className="cart-badge">{cartCount > 99 ? "99+" : cartCount}</span>}
+        </button>
+      )}
     </section>
   );
 }

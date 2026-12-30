@@ -12,11 +12,11 @@ function blockSourceShortcuts(event: KeyboardEvent) {
   const key = event.key.toLowerCase();
   const mod = event.ctrlKey || event.metaKey;
   const blocked =
-    (key === "u" && ((event.ctrlKey && !event.metaKey) || (event.metaKey && event.altKey))) ||
+    (mod && key === "u") ||
     key === "f12" ||
-    (mod && event.shiftKey && (key === "i" || key === "j" || key === "c")) ||
-    (event.metaKey && event.altKey && (key === "i" || key === "j" || key === "c")) ||
-    (mod && key === "s");
+    (mod && event.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k")) ||
+    (event.metaKey && event.altKey && (key === "i" || key === "j" || key === "c" || key === "u")) ||
+    (mod && (key === "s" || key === "p"));
   if (blocked) {
     event.preventDefault();
     event.stopPropagation();
@@ -25,6 +25,7 @@ function blockSourceShortcuts(event: KeyboardEvent) {
 
 window.addEventListener("keydown", blockSourceShortcuts, true);
 window.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("dragstart", (event) => event.preventDefault());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

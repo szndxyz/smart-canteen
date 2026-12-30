@@ -121,8 +121,8 @@ body {
   overflow-x: clip;
   overscroll-behavior: none;
   background-color: var(--bg);
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
@@ -156,6 +156,19 @@ input {
    The stage is normal page content and fills the large viewport (100lvh), so
    the page scrolls and paints behind iOS 26 Safari's bars: they stay
    see-through over the screen background instead of turning solid. */
+.offline-bar {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  transform: translateX(-50%);
+  z-index: 9999;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.9);
+  color: #fff;
+  font: 600 12px/1.2 "Roboto", sans-serif;
+  pointer-events: none;
+}
 .stage {
   position: relative;
   width: 100%;
@@ -190,6 +203,8 @@ input {
   flex: none;
   width: 430px;
   height: 932px;
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
   transform: scale(var(--u, 1));
   transform-origin: center center;
   will-change: transform;

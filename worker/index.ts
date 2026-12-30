@@ -59,9 +59,27 @@ export default {
   async fetch(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
-    // Everything outside /api/* is the static SPA (index.html, assets, figma, fonts).
     if (!url.pathname.startsWith("/api/")) {
-      return env.ASSETS.fetch(request);
+      const asset = await env.ASSETS.fetch(request);
+      const headers = new Headers(asset.headers);
+      const path = url.pathname;
+      if (
+        /^\/assets\/.+[-.][A-Za-z0-9_-]{6,}\.(js|css|woff2?)$/.test(path) ||
+        /^\/img\//.test(path) ||
+        /^\/fonts\//.test(path)
+      ) {
+        headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (path === "/" || path.endsWith(".html") || path.endsWith(".webmanifest")) {
+        headers.set("Cache-Control", "no-cache");
+      } else {
+        headers.set("Cache-Control", "public, max-age=86400");
+      }
+      headers.set("Vary", "Accept-Encoding");
+      return new Response(asset.body, {
+        status: asset.status,
+        statusText: asset.statusText,
+        headers,
+      });
     }
 
     let ctx: Ctx | null = null;
@@ -86,6 +104,18 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /** Attach the CSRF token (and session cookie) to every API response. */
+function catalogCacheKey(origin: string): Request {
+  return new Request(`${origin}/__cache/menu`, { method: "GET" });
+}
+
+async function invalidateCatalog(origin: string): Promise<void> {
+  try {
+    await caches.default.delete(catalogCacheKey(origin));
+  } catch {
+    /* cache unavailable */
+  }
+}
+
 function finalize(ctx: Ctx, response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("X-CSRF-Token", ctx.csrf);
@@ -440,15 +470,21 @@ async function handleAvatar(ctx: Ctx): Promise<Response> {
 async function handleMenu(ctx: Ctx): Promise<Response> {
   requireMethod(ctx.request, "GET");
 
+  const cacheKey = catalogCacheKey(ctx.origin);
+  try {
+    const hit = await caches.default.match(cacheKey);
+    if (hit) return hit;
+  } catch {
+    /* cache unavailable */
+  }
+
   type ItemRow = {
     id: string;
     name: string;
     price: number;
     image: string;
     is_available: number;
-    sort_order: number;
     category: string | null;
-    owner_id: number | null;
   };
   type AddonRow = {
     id: string;
@@ -456,52 +492,7 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     price: number;
     kind: string;
     is_available: number;
-    sort_order: number;
   };
-
-  const itemResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, image, is_available, sort_order, category, owner_id FROM menu_items " +
-      "ORDER BY sort_order ASC, id ASC",
-  ).all<ItemRow>();
-  const items = (itemResult.results ?? []).map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    price: round3(Number(row.price)),
-    image: String(row.image),
-    available: Boolean(row.is_available),
-    sortOrder: Number(row.sort_order),
-    category: String(row.category ?? ""),
-    ownerId: row.owner_id === null || row.owner_id === undefined ? null : Number(row.owner_id),
-  }));
-
-  const addonResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, kind, is_available, sort_order FROM addons " +
-      "ORDER BY CASE kind WHEN 'topping' THEN 0 ELSE 1 END, sort_order ASC, id ASC",
-  ).all<AddonRow>();
-
-  // Which shops each add-on relates to (the product page filters by shop).
-  const linkResult = await ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons")
-    .all<{ shop_id: string; addon_id: string }>();
-  const shopIdsByAddon = new Map<string, string[]>();
-  for (const row of linkResult.results ?? []) {
-    const addonId = String(row.addon_id);
-    const list = shopIdsByAddon.get(addonId) ?? [];
-    list.push(String(row.shop_id));
-    shopIdsByAddon.set(addonId, list);
-  }
-
-  const addons = (addonResult.results ?? []).map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    price: round3(Number(row.price)),
-    kind: String(row.kind),
-    available: Boolean(row.is_available),
-    sortOrder: Number(row.sort_order),
-    shopIds: shopIdsByAddon.get(String(row.id)) ?? [],
-  }));
-
-  // Products sold by each shop; a product is orderable only while both the
-  // product and its shop are available.
   type ProductRow = {
     id: string;
     shop_id: string;
@@ -509,27 +500,8 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     price: number;
     image: string;
     is_available: number;
-    sort_order: number;
     shop_available: number;
   };
-  const productResult = await ctx.env.DB.prepare(
-    "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
-      "p.image AS image, p.is_available AS is_available, p.sort_order AS sort_order, " +
-      "m.is_available AS shop_available " +
-      "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id " +
-      "ORDER BY m.sort_order ASC, m.id ASC, p.sort_order ASC, p.id ASC",
-  ).all<ProductRow>();
-  const products = (productResult.results ?? []).map((row) => ({
-    id: String(row.id),
-    shopId: String(row.shop_id),
-    name: String(row.name),
-    price: round3(Number(row.price)),
-    image: String(row.image),
-    available: Boolean(row.is_available) && Boolean(row.shop_available),
-    sortOrder: Number(row.sort_order),
-  }));
-
-  // Per-product side options and extras uploaded with employee products.
   type OptionRow = {
     id: string;
     product_id: string;
@@ -537,23 +509,83 @@ async function handleMenu(ctx: Ctx): Promise<Response> {
     price: number;
     kind: string;
     is_available: number;
-    sort_order: number;
   };
-  const optionResult = await ctx.env.DB.prepare(
-    "SELECT id, product_id, name, price, kind, is_available, sort_order FROM product_options " +
-      "ORDER BY product_id ASC, sort_order ASC, id ASC",
-  ).all<OptionRow>();
-  const productOptions = (optionResult.results ?? []).map((row) => ({
+
+  const results = await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      "SELECT id, name, price, image, is_available, category FROM menu_items ORDER BY sort_order ASC, id ASC",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT id, name, price, kind, is_available FROM addons " +
+        "ORDER BY CASE kind WHEN 'topping' THEN 0 ELSE 1 END, sort_order ASC, id ASC",
+    ),
+    ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons"),
+    ctx.env.DB.prepare(
+      "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
+        "p.image AS image, p.is_available AS is_available, m.is_available AS shop_available " +
+        "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id " +
+        "ORDER BY m.sort_order ASC, m.id ASC, p.sort_order ASC, p.id ASC",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT id, product_id, name, price, kind, is_available FROM product_options " +
+        "ORDER BY product_id ASC, sort_order ASC, id ASC",
+    ),
+  ]);
+
+  const itemRows = (results[0]?.results ?? []) as unknown as ItemRow[];
+  const addonRows = (results[1]?.results ?? []) as unknown as AddonRow[];
+  const linkRows = (results[2]?.results ?? []) as unknown as Array<{ shop_id: string; addon_id: string }>;
+  const productRows = (results[3]?.results ?? []) as unknown as ProductRow[];
+  const optionRows = (results[4]?.results ?? []) as unknown as OptionRow[];
+
+  const items = itemRows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    price: round3(Number(row.price)),
+    image: String(row.image),
+    available: Boolean(row.is_available),
+    category: String(row.category ?? ""),
+  }));
+
+  const shopIdsByAddon = new Map<string, string[]>();
+  for (const row of linkRows) {
+    const addonId = String(row.addon_id);
+    const list = shopIdsByAddon.get(addonId) ?? [];
+    list.push(String(row.shop_id));
+    shopIdsByAddon.set(addonId, list);
+  }
+
+  const addons = addonRows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    price: round3(Number(row.price)),
+    kind: String(row.kind),
+    available: Boolean(row.is_available),
+    shopIds: shopIdsByAddon.get(String(row.id)) ?? [],
+  }));
+
+  const products = productRows.map((row) => ({
+    id: String(row.id),
+    shopId: String(row.shop_id),
+    name: String(row.name),
+    price: round3(Number(row.price)),
+    image: String(row.image),
+    available: Boolean(row.is_available) && Boolean(row.shop_available),
+  }));
+
+  const productOptions = optionRows.map((row) => ({
     id: String(row.id),
     productId: String(row.product_id),
     name: String(row.name),
     price: round3(Number(row.price)),
     kind: String(row.kind) === "extra" ? "extra" : "side",
     available: Boolean(row.is_available),
-    sortOrder: Number(row.sort_order),
   }));
 
-  return jsonResponse(200, { items, addons, products, productOptions });
+  const payload = { items, addons, products, productOptions };
+  const response = jsonResponse(200, payload, { "Cache-Control": "public, max-age=15" });
+  ctx.exec.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => undefined));
+  return response;
 }
 
 // ---------------------------------------------------------------------------
@@ -585,23 +617,30 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
 
   // Load the authoritative catalog (the browser never supplies prices).
   // Items are shop products; a product is unavailable when its shop is off.
+  const [menuResult, addonResult, optionResult, shopAddonResult] = await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
+        "p.is_available AS is_available, m.is_available AS shop_available " +
+        "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id",
+    ),
+    ctx.env.DB.prepare("SELECT id, name, price, is_available FROM addons"),
+    ctx.env.DB.prepare("SELECT id, product_id, name, price, is_available FROM product_options"),
+    ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons"),
+  ]);
+
   const menu = new Map<
     string,
     { name: string; price: number; available: boolean; shopId: string }
   >();
-  const menuResult = await ctx.env.DB.prepare(
-    "SELECT p.id AS id, p.shop_id AS shop_id, p.name AS name, p.price AS price, " +
-      "p.is_available AS is_available, m.is_available AS shop_available " +
-      "FROM shop_products p JOIN menu_items m ON m.id = p.shop_id",
-  ).all<{
+  const menuRows = (menuResult?.results ?? []) as unknown as Array<{
     id: string;
     shop_id: string;
     name: string;
     price: number;
     is_available: number;
     shop_available: number;
-  }>();
-  for (const row of menuResult.results ?? []) {
+  }>;
+  for (const row of menuRows) {
     menu.set(String(row.id), {
       name: String(row.name),
       price: round3(Number(row.price)),
@@ -614,21 +653,27 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
     string,
     { name: string; price: number; available: boolean; productId?: string }
   >();
-  const addonResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, is_available FROM addons",
-  ).all<{ id: string; name: string; price: number; is_available: number }>();
-  for (const row of addonResult.results ?? []) {
+  const addonRows = (addonResult?.results ?? []) as unknown as Array<{
+    id: string;
+    name: string;
+    price: number;
+    is_available: number;
+  }>;
+  for (const row of addonRows) {
     addons.set(String(row.id), {
       name: String(row.name),
       price: round3(Number(row.price)),
       available: Boolean(row.is_available),
     });
   }
-  // Product-specific side options and extras are valid only for their product.
-  const optionResult = await ctx.env.DB.prepare(
-    "SELECT id, product_id, name, price, is_available FROM product_options",
-  ).all<{ id: string; product_id: string; name: string; price: number; is_available: number }>();
-  for (const row of optionResult.results ?? []) {
+  const optionRows = (optionResult?.results ?? []) as unknown as Array<{
+    id: string;
+    product_id: string;
+    name: string;
+    price: number;
+    is_available: number;
+  }>;
+  for (const row of optionRows) {
     addons.set(String(row.id), {
       name: String(row.name),
       price: round3(Number(row.price)),
@@ -637,11 +682,12 @@ async function handleCreateOrder(ctx: Ctx): Promise<Response> {
     });
   }
 
-  // Only add-ons linked to the product's shop are allowed on that line.
-  const shopAddonResult = await ctx.env.DB.prepare("SELECT shop_id, addon_id FROM shop_addons")
-    .all<{ shop_id: string; addon_id: string }>();
   const allowedAddons = new Set<string>();
-  for (const row of shopAddonResult.results ?? []) {
+  const shopAddonRows = (shopAddonResult?.results ?? []) as unknown as Array<{
+    shop_id: string;
+    addon_id: string;
+  }>;
+  for (const row of shopAddonRows) {
     allowedAddons.add(`${row.shop_id}|${row.addon_id}`);
   }
 
@@ -788,7 +834,7 @@ async function handleListOrders(ctx: Ctx): Promise<Response> {
   const user = requireUser(ctx);
 
   const rawLimit = ctx.url.searchParams.get("limit");
-  let limit = 50;
+  let limit = 20;
   if (rawLimit !== null) {
     const trimmed = rawLimit.trim();
     const parsed = /^[0-9]+$/.test(trimmed) ? Number(trimmed) : NaN;
@@ -796,6 +842,17 @@ async function handleListOrders(ctx: Ctx): Promise<Response> {
       throw new ApiError("Limit must be between 1 and 100.", 422);
     }
     limit = parsed;
+  }
+
+  const rawOffset = ctx.url.searchParams.get("offset");
+  let offset = 0;
+  if (rawOffset !== null) {
+    const trimmed = rawOffset.trim();
+    const parsed = /^[0-9]+$/.test(trimmed) ? Number(trimmed) : NaN;
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      throw new ApiError("Offset must be zero or more.", 422);
+    }
+    offset = parsed;
   }
 
   const status = ctx.url.searchParams.get("status") ?? "";
@@ -821,8 +878,8 @@ async function handleListOrders(ctx: Ctx): Promise<Response> {
 
   let sql = ORDER_SELECT_SQL;
   if (where.length > 0) sql += " WHERE " + where.join(" AND ");
-  sql += " ORDER BY o.created_at DESC, o.id DESC LIMIT ?";
-  params.push(limit);
+  sql += " ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?";
+  params.push(limit, offset);
 
   const result = await ctx.env.DB.prepare(sql)
     .bind(...params)
@@ -907,18 +964,57 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
     revenue_today: number;
     orders_today: number;
   };
-  const row = await ctx.env.DB.prepare(
-    "SELECT " +
-      "COUNT(*) AS total_orders, " +
-      "COALESCE(SUM(CASE WHEN status IN ('pending','preparing','ready') THEN 1 ELSE 0 END), 0) AS active_orders, " +
-      "COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders, " +
-      "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_orders, " +
-      "COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders, " +
-      "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN total_amount ELSE 0 END), 0) AS revenue_today, " +
-      "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN 1 ELSE 0 END), 0) AS orders_today " +
-      "FROM orders",
-  ).first<StatsRow>();
+  type CustomerAccountRow = {
+    id: number;
+    username: string;
+    created_at: string;
+    order_count: number;
+  };
+  type StaffAccountRow = { id: number; username: string; full_name: string; created_at: string };
+  type OverviewMenuRow = {
+    id: string;
+    name: string;
+    price: number;
+    image: string;
+    is_available: number;
+    category: string | null;
+  };
 
+  const results = await ctx.env.DB.batch([
+    ctx.env.DB.prepare(
+      "SELECT " +
+        "COUNT(*) AS total_orders, " +
+        "COALESCE(SUM(CASE WHEN status IN ('pending','preparing','ready') THEN 1 ELSE 0 END), 0) AS active_orders, " +
+        "COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_orders, " +
+        "COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_orders, " +
+        "COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders, " +
+        "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN total_amount ELSE 0 END), 0) AS revenue_today, " +
+        "COALESCE(SUM(CASE WHEN status <> 'cancelled' AND substr(created_at, 1, 10) = date('now') THEN 1 ELSE 0 END), 0) AS orders_today " +
+        "FROM orders",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT created_at, total_amount FROM orders WHERE status <> 'cancelled'",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT id, username, full_name, status, created_at, reviewed_at FROM employee_requests ORDER BY created_at DESC, id DESC",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+        "FROM shop_requests r JOIN employees e ON e.id = r.employee_id ORDER BY r.created_at DESC, r.id DESC",
+    ),
+    ctx.env.DB.prepare(
+      "SELECT c.id AS id, c.username AS username, c.created_at AS created_at, COUNT(o.id) AS order_count " +
+        "FROM customers c LEFT JOIN orders o ON o.customer_id = c.id " +
+        "GROUP BY c.id ORDER BY c.created_at ASC, c.id ASC",
+    ),
+    ctx.env.DB.prepare("SELECT id, username, full_name, created_at FROM employees ORDER BY id ASC"),
+    ctx.env.DB.prepare("SELECT id, username, full_name, created_at FROM admins ORDER BY id ASC"),
+    ctx.env.DB.prepare(
+      "SELECT id, name, price, image, is_available, category FROM menu_items ORDER BY sort_order ASC, id ASC",
+    ),
+  ]);
+
+  const row = (results[0]?.results?.[0] ?? undefined) as StatsRow | undefined;
   const stats = {
     totalOrders: Number(row?.total_orders ?? 0),
     activeOrders: Number(row?.active_orders ?? 0),
@@ -929,82 +1025,50 @@ async function handleAdminOverview(ctx: Ctx): Promise<Response> {
     ordersToday: Number(row?.orders_today ?? 0),
   };
 
-  // Sales graph buckets for Day / Week / Month / Year / Total (all UTC).
-  const orderRows = await ctx.env.DB.prepare(
-    "SELECT created_at, total_amount FROM orders WHERE status <> 'cancelled'",
-  ).all<{ created_at: string; total_amount: number }>();
-  const series = buildSalesSeries(orderRows.results ?? []);
-
-  // Pending (and reviewed) employee account requests + shop requests.
-  const employeeRequestBody = await ctx.env.DB.prepare(
-    "SELECT id, username, full_name, status, created_at, reviewed_at FROM employee_requests ORDER BY created_at DESC, id DESC",
-  ).all<EmployeeRequestRow>();
-  const employeeRequests = (employeeRequestBody.results ?? []).map(employeeRequestJson);
-
-  const shopRequestBody = await ctx.env.DB.prepare(
-    "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
-      "FROM shop_requests r JOIN employees e ON e.id = r.employee_id ORDER BY r.created_at DESC, r.id DESC",
-  ).all<ShopRequestRow>();
-  const shopRequests = (shopRequestBody.results ?? []).map(shopRequestJson);
-
-  type CustomerAccountRow = {
-    id: number;
-    username: string;
+  const orderRows = (results[1]?.results ?? []) as unknown as Array<{
     created_at: string;
-    order_count: number;
-  };
-  const customerResult = await ctx.env.DB.prepare(
-    "SELECT c.id AS id, c.username AS username, c.created_at AS created_at, COUNT(o.id) AS order_count " +
-      "FROM customers c LEFT JOIN orders o ON o.customer_id = c.id " +
-      "GROUP BY c.id ORDER BY c.created_at ASC, c.id ASC",
-  ).all<CustomerAccountRow>();
-  const customers = (customerResult.results ?? []).map((r) => ({
+    total_amount: number;
+  }>;
+  const series = buildSalesSeries(orderRows);
+
+  const employeeRequestBody = (results[2]?.results ?? []) as unknown as EmployeeRequestRow[];
+  const employeeRequests = employeeRequestBody.map(employeeRequestJson);
+
+  const shopRequestBody = (results[3]?.results ?? []) as unknown as ShopRequestRow[];
+  const shopRequests = shopRequestBody.map(shopRequestJson);
+
+  const customerRows = (results[4]?.results ?? []) as unknown as CustomerAccountRow[];
+  const customers = customerRows.map((r) => ({
     id: Number(r.id),
     username: String(r.username),
     orderCount: Number(r.order_count),
     createdAt: isoTime(r.created_at),
   }));
 
-  type StaffAccountRow = { id: number; username: string; full_name: string; created_at: string };
-  const employeeResult = await ctx.env.DB.prepare(
-    "SELECT id, username, full_name, created_at FROM employees ORDER BY id ASC",
-  ).all<StaffAccountRow>();
-  const employees = (employeeResult.results ?? []).map((r) => ({
+  const employeeRows = (results[5]?.results ?? []) as unknown as StaffAccountRow[];
+  const employees = employeeRows.map((r) => ({
     id: Number(r.id),
     username: String(r.username),
     name: String(r.full_name),
     createdAt: isoTime(r.created_at),
   }));
 
-  const adminResult = await ctx.env.DB.prepare(
-    "SELECT id, username, full_name, created_at FROM admins ORDER BY id ASC",
-  ).all<StaffAccountRow>();
-  const admins = (adminResult.results ?? []).map((r) => ({
+  const adminRows = (results[6]?.results ?? []) as unknown as StaffAccountRow[];
+  const admins = adminRows.map((r) => ({
     id: Number(r.id),
     username: String(r.username),
     name: String(r.full_name),
     createdAt: isoTime(r.created_at),
   }));
 
-  const menuResult = await ctx.env.DB.prepare(
-    "SELECT id, name, price, image, is_available, category, owner_id FROM menu_items ORDER BY sort_order ASC, id ASC",
-  ).all<{
-    id: string;
-    name: string;
-    price: number;
-    image: string;
-    is_available: number;
-    category: string | null;
-    owner_id: number | null;
-  }>();
-  const menu = (menuResult.results ?? []).map((r) => ({
+  const menuRows = (results[7]?.results ?? []) as unknown as OverviewMenuRow[];
+  const menu = menuRows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
     price: round3(Number(r.price)),
     image: String(r.image),
     available: Boolean(r.is_available),
     category: String(r.category ?? ""),
-    ownerId: r.owner_id === null || r.owner_id === undefined ? null : Number(r.owner_id),
   }));
 
   return jsonResponse(200, {
@@ -1050,6 +1114,7 @@ async function handleAdminMenu(ctx: Ctx): Promise<Response> {
       ctx.env.DB.prepare("DELETE FROM shop_addons WHERE shop_id = ?").bind(itemId),
       ctx.env.DB.prepare("DELETE FROM menu_items WHERE id = ?").bind(itemId),
     ]);
+    await invalidateCatalog(ctx.origin);
     return jsonResponse(200, { ok: true, deleted: itemId });
   }
 
@@ -1068,6 +1133,7 @@ async function handleAdminMenu(ctx: Ctx): Promise<Response> {
   await ctx.env.DB.prepare("UPDATE menu_items SET is_available = ? WHERE id = ?")
     .bind(available ? 1 : 0, itemId)
     .run();
+  await invalidateCatalog(ctx.origin);
 
   return jsonResponse(200, {
     item: { id: String(row.id), name: String(row.name), available },
@@ -1354,6 +1420,7 @@ async function handleAdminRequests(ctx: Ctx): Promise<Response> {
       .bind(now, id)
       .run();
   }
+  await invalidateCatalog(ctx.origin);
   const updated = await db
     .prepare(
       "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
@@ -1426,15 +1493,6 @@ async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
     const user = requireRole(ctx, "employee");
     const db = ctx.env.DB;
 
-    const requestResult = await db
-      .prepare(
-        "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
-          "FROM shop_requests r JOIN employees e ON e.id = r.employee_id WHERE r.employee_id = ? ORDER BY r.created_at DESC, r.id DESC",
-      )
-      .bind(user.id)
-      .all<ShopRequestRow>();
-    const requests = (requestResult.results ?? []).map(shopRequestJson);
-
     type ShopRow = {
       id: string;
       name: string;
@@ -1442,13 +1500,21 @@ async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
       image: string;
       is_available: number;
     };
-    const shopResult = await db
-      .prepare(
-        "SELECT id, name, category, image, is_available FROM menu_items WHERE owner_id = ? ORDER BY sort_order ASC, id ASC",
-      )
-      .bind(user.id)
-      .all<ShopRow>();
-    const shopRows = shopResult.results ?? [];
+    const [requestResult, shopResult] = await db.batch([
+      db
+        .prepare(
+          "SELECT r.id, r.employee_id, e.full_name, r.name, r.category, r.image, r.status, r.shop_id, r.created_at, r.reviewed_at " +
+            "FROM shop_requests r JOIN employees e ON e.id = r.employee_id WHERE r.employee_id = ? ORDER BY r.created_at DESC, r.id DESC",
+        )
+        .bind(user.id),
+      db
+        .prepare(
+          "SELECT id, name, category, image, is_available FROM menu_items WHERE owner_id = ? ORDER BY sort_order ASC, id ASC",
+        )
+        .bind(user.id),
+    ]);
+    const requests = ((requestResult?.results ?? []) as unknown as ShopRequestRow[]).map(shopRequestJson);
+    const shopRows = (shopResult?.results ?? []) as unknown as ShopRow[];
     if (shopRows.length === 0) {
       return jsonResponse(200, { requests, shops: [] });
     }
@@ -1464,14 +1530,6 @@ async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
       is_available: number;
       sort_order: number;
     };
-    const productResult = await db
-      .prepare(
-        `SELECT id, shop_id, name, price, image, is_available, sort_order FROM shop_products WHERE shop_id IN (${shopPlaceholders}) ORDER BY sort_order ASC, id ASC`,
-      )
-      .bind(...shopIds)
-      .all<ProductRow>();
-    const productRows = productResult.results ?? [];
-
     type OptionRow = {
       id: string;
       product_id: string;
@@ -1481,6 +1539,14 @@ async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
       is_available: number;
       sort_order: number;
     };
+    const productResult = await db
+      .prepare(
+        `SELECT id, shop_id, name, price, image, is_available, sort_order FROM shop_products WHERE shop_id IN (${shopPlaceholders}) ORDER BY sort_order ASC, id ASC`,
+      )
+      .bind(...shopIds)
+      .all<ProductRow>();
+    const productRows = productResult.results ?? [];
+
     const optionsByProduct = new Map<string, Array<Record<string, unknown>>>();
     if (productRows.length > 0) {
       const productIds = productRows.map((p) => String(p.id));
@@ -1645,6 +1711,7 @@ async function handleEmployeeShops(ctx: Ctx): Promise<Response> {
       ),
     ];
     await db.batch(statements);
+    await invalidateCatalog(ctx.origin);
 
     return jsonResponse(201, {
       product: {
@@ -1686,6 +1753,16 @@ async function handleMedia(ctx: Ctx): Promise<Response> {
   if (!row) {
     throw new ApiError("Image not found.", 404);
   }
+  const etag = `"${id}"`;
+  if (ctx.request.headers.get("If-None-Match") === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+  }
   let bytes: Uint8Array;
   try {
     const binary = atob(String(row.data));
@@ -1699,6 +1776,7 @@ async function handleMedia(ctx: Ctx): Promise<Response> {
     headers: {
       "Content-Type": String(row.mime),
       "Content-Length": String(bytes.length),
+      ETag: etag,
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
     },

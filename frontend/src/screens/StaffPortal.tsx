@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -24,7 +25,9 @@ import {
   type ShopRequest,
   type User,
 } from "../api";
+import { imgUrl } from "../assets";
 import { money } from "../cart";
+import { useOnline, useTimezoneRevision } from "../hooks";
 import FeedbackPopup, { type PopupPhase } from "../components/FeedbackPopup";
 import { HoldToConfirmButton } from "../components/HoldToConfirmButton";
 import SalesGraph from "../components/SalesGraph";
@@ -824,7 +827,7 @@ function EmployeeWorkspacePanel({ onLogout }: { onLogout: () => Promise<void> })
                 {data.requests.map((request) => (
                   <article className="sp-request" key={request.id}>
                     <span className="sp-request-logo">
-                      <img src={request.image} alt="" />
+                      <img src={imgUrl(request.image)} alt="" loading="lazy" decoding="async" />
                     </span>
                     <div className="sp-request-text">
                       <strong>{request.name}</strong>
@@ -860,7 +863,7 @@ function EmployeeWorkspacePanel({ onLogout }: { onLogout: () => Promise<void> })
                 <article className="sp-shop" key={shop.id}>
                   <header className="sp-shop-head">
                     <span className="sp-request-logo">
-                      <img src={shop.image} alt="" />
+                      <img src={imgUrl(shop.image)} alt="" loading="lazy" decoding="async" />
                     </span>
                     <div className="sp-request-text">
                       <strong>{shop.name}</strong>
@@ -882,7 +885,7 @@ function EmployeeWorkspacePanel({ onLogout }: { onLogout: () => Promise<void> })
                       {shop.products.map((product) => (
                         <div className="sp-product" key={product.id}>
                           <span className="sp-product-photo">
-                            <img src={product.image} alt="" />
+                            <img src={imgUrl(product.image)} alt="" loading="lazy" decoding="async" />
                           </span>
                           <div className="sp-product-text">
                             <strong>{product.name}</strong>
@@ -1013,8 +1016,12 @@ function StaffDashboard({
 }: Omit<Props, "onStaffLogin"> & { user: User }) {
   const admin = user.role === "admin";
 
+  const online = useOnline();
+  const tzRevision = useTimezoneRevision();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(!admin);
+  const [ordersLoadingMore, setOrdersLoadingMore] = useState(false);
+  const [ordersHasMore, setOrdersHasMore] = useState(false);
   const [ordersError, setOrdersError] = useState("");
   const [actionError, setActionError] = useState("");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
@@ -1035,8 +1042,9 @@ function StaffDashboard({
       if (admin) return;
       if (!silent) setOrdersLoading(true);
       try {
-        const result = await api.listOrders(100);
+        const result = await api.listOrders(20);
         setOrders(result.orders);
+        setOrdersHasMore(result.orders.length === 20);
         setOrdersError("");
         setLastUpdated(new Date());
       } catch (err) {
@@ -1051,6 +1059,23 @@ function StaffDashboard({
     },
     [admin, onLogout],
   );
+
+  const loadMoreOrders = useCallback(async () => {
+    if (admin || ordersLoadingMore || !ordersHasMore) return;
+    setOrdersLoadingMore(true);
+    try {
+      const result = await api.listOrders(20, undefined, orders.length);
+      setOrders((prev) => {
+        const seen = new Set(prev.map((order) => order.id));
+        return [...prev, ...result.orders.filter((order) => !seen.has(order.id))];
+      });
+      setOrdersHasMore(result.orders.length === 20);
+    } catch (err) {
+      setOrdersError(errorMessage(err));
+    } finally {
+      setOrdersLoadingMore(false);
+    }
+  }, [admin, orders.length, ordersHasMore, ordersLoadingMore]);
 
   const refreshOverview = useCallback(
     async (silent = false) => {
@@ -1076,16 +1101,25 @@ function StaffDashboard({
     void refreshOverview();
   }, [refreshOrders, refreshOverview]);
 
-  // Lightweight real-time feel: poll the queue / overview every 8 s while visible.
+  // Poll the queue / overview every 8 s while visible and online.
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && navigator.onLine !== false) {
         void refreshOrders(true);
         void refreshOverview(true);
       }
     }, 8000);
     return () => window.clearInterval(timer);
   }, [refreshOrders, refreshOverview]);
+
+  const wasOnline = useRef(navigator.onLine !== false);
+  useEffect(() => {
+    if (online && !wasOnline.current) {
+      void refreshOrders(true);
+      void refreshOverview(true);
+    }
+    wasOnline.current = online;
+  }, [online, refreshOrders, refreshOverview]);
 
   const changeStatus = async (orderId: number, status: OrderStatus) => {
     if (updatingId !== null) return;
@@ -1351,13 +1385,24 @@ function StaffDashboard({
               onCancel={(target) => setCancelPopup({ stage: "confirm", order: target })}
             />
           ))}
+          {ordersHasMore && (
+            <button
+              type="button"
+              className="staff-secondary-btn staff-load-more"
+              onClick={() => void loadMoreOrders()}
+              disabled={ordersLoadingMore}
+            >
+              {ordersLoadingMore ? "Loading…" : "Load more orders"}
+            </button>
+          )}
         </div>
       )}
     </section>
   );
 
   return (
-    <div className="staff-root">
+    <div className="staff-root" data-tz={tzRevision}>
+      {!online && <div className="offline-bar" role="status">You are offline</div>}
       <header className="staff-topbar">
         <Brand />
         <div className="staff-topbar-actions">
@@ -1611,7 +1656,7 @@ function StaffDashboard({
                           className={"staff-menu-row" + (item.available ? "" : " is-off")}
                           key={item.id}
                         >
-                          <img src={item.image} alt="" />
+                          <img src={imgUrl(item.image)} alt="" loading="lazy" decoding="async" />
                           <div className="staff-menu-text">
                             <strong>{item.name}</strong>
                             <span>

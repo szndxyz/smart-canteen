@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CatalogProduct } from "../api";
+import { imgUrl } from "../assets";
 import { money } from "../cart";
 import { fuzzyFilter } from "../fuzzy";
 
@@ -125,7 +126,7 @@ export default function Search({ products, loading = false, onBack, onOpenProduc
               disabled={!item.available}
             >
               <span className="search-row-photo">
-                <img src={item.image} alt="" />
+                <img src={imgUrl(item.image)} alt="" loading="lazy" decoding="async" />
               </span>
               <span className="search-row-text">
                 <span className="search-row-name">

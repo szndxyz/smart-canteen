@@ -1,4 +1,5 @@
 import type { CatalogProduct } from "../api";
+import { imgUrl } from "../assets";
 import { money } from "../cart";
 import type { AddonVisual } from "../data";
 import "./Product.css";
@@ -81,13 +82,17 @@ function AddonCard({
           className="addon-layer"
           src={s.src}
           alt=""
+          loading="lazy"
+          decoding="async"
           style={{ left: s.left, top: s.top, width: s.width, height: s.height }}
         />
       ))}
       <img
         className="addon-layer addon-photo"
-        src={visual.img.src}
+        src={imgUrl(visual.img.src)}
         alt=""
+        loading="lazy"
+        decoding="async"
         style={{
           left: visual.img.left,
           top: visual.img.top,
@@ -130,10 +135,16 @@ export default function Product({
       <img className="burger-shadow" src="/figma/burger-shadow.svg" alt="" />
       {uploaded ? (
         <span className="product-photo product-photo-upload">
-          <img src={item.image} alt={item.name} />
+          <img src={item.image} alt={item.name} decoding="async" />
         </span>
       ) : (
-        <img className="product-photo" src={item.image} alt={item.name} style={{ objectFit: photoFit }} />
+        <img
+          className="product-photo"
+          src={imgUrl(item.image)}
+          alt={item.name}
+          decoding="async"
+          style={{ objectFit: photoFit }}
+        />
       )}
 
       <h1 className="product-title">{item.name}</h1>
