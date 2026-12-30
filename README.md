@@ -11,7 +11,7 @@ Smart Canteen is a complete school canteen ordering platform. Students order foo
 
 ## What it is
 
-A school canteen is busy at break time. Smart Canteen makes ordering fast and simple:
+Smart Canteen makes ordering fast and simple:
 
 - **Students** sign in with their school student number, browse shops, pick food with extras and sides, place an order, and track it from their profile.
 - **Employees** sign up for an account, wait for admin approval, then request a shop, add food to it, and work the live order queue.
@@ -30,16 +30,10 @@ The customer app is made for phones, The staff portal works on both phones and c
 | Server | Cloudflare Workers with TypeScript |
 | Database | Cloudflare D1 (SQLite) |
 | Security | Web Crypto password hashing, signed session cookies, CSRF tokens |
-| Storage on the device | `localStorage` for theme and cart |
-| Phone polish | iOS 26 Safari viewport and safe-area support, light and dark themes, images compressed on the device before upload |
-
+| Storage on the device |
 ---
 
 ## How it works
-
-### One app, one server
-
-The browser loads one web app. The same server serves the pages and the data. The customer app and the staff portal share one account system and one database.
 
 ### Customer app
 
@@ -69,16 +63,6 @@ Staff open the portal on the staff page of the same site.
 - **Sales graph**: switch between Day, Week, Month, Year and Total to see orders and value over time.
 - **Pending requests**: approve or reject employee accounts and new shops.
 - **Shop availability**: switch a shop between available and sold out, or delete it. A sold-out shop cannot be ordered from.
-
-### Order lifecycle
-
-```
-Pending  ->  Preparing  ->  Ready  ->  Completed
-   |             |            |
-   +-------------+------------+------>  Cancelled
-```
-
-Only these moves are allowed. The server checks every change and rejects an illegal move, so two staff members cannot put an order into the wrong state. Prices and names are saved with each order line, so later menu edits do not change old orders.
 
 ### Accounts and safety
 
