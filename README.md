@@ -29,8 +29,7 @@ The customer app is made for phones, The staff portal works on both phones and c
 | Icons and motion | Hugeicons, Motion |
 | Server | Cloudflare Workers with TypeScript |
 | Database | Cloudflare D1 (SQLite) |
-| Security | Web Crypto password hashing, signed session cookies, CSRF tokens |
-| Storage on the device |
+| Security | Web Crypto password hashing, signed session cookies, CSRF tokens 
 ---
 
 ## How it works
